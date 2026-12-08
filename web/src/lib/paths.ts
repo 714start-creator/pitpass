@@ -74,7 +74,5 @@ export function pageMeta(path: string, brand = DEFAULT_SITE.brand): Meta | null 
 }
 
 /** Pages behind sign-in or with per-visitor content: served as the app shell, not indexed. */
-export const APP_PATTERNS = [
-  '/sign-in', '/account', '/card', '/checkout/test', '/partner', '/v/:code', '/admin', '/admin/:tab',
-  '/partners/:slug', ...LANG_PREFIXES.map((l) => `/${l}/partners/:slug`),
-];
+const APP_BASE = ['/sign-in', '/account', '/card', '/checkout/test', '/partner', '/v/:code', '/admin', '/admin/:tab', '/partners/:slug'];
+export const APP_PATTERNS = [...APP_BASE, ...LANG_PREFIXES.flatMap((l) => APP_BASE.map((p) => `/${l}${p}`))];
