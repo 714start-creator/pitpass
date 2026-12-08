@@ -69,7 +69,8 @@ export function buildRouter(ctx: Ctx): Router {
   r.post('/v1/membership/portal', async (q) => membership.billingPortal(ctx, uid(q)));
   r.get('/v1/membership/card-code', async (q) => membership.cardCode(ctx, uid(q)));
   r.get('/v1/membership/visits', async (q) => ctx.db.query(
-    `SELECT r.id, r.created_at AS at, r.discount_pct AS discount, r.saved_cents AS "savedCents", p.name AS partner, p.slug
+    `SELECT r.id, r.created_at AS at, r.discount_pct AS discount, r.amount_cents AS "amountCents", r.saved_cents AS "savedCents",
+       r.amount_cents - coalesce(r.saved_cents, 0) AS "paidCents", r.note, p.name AS partner, p.slug
      FROM redemptions r JOIN partners p ON p.id = r.partner_id WHERE r.user_id = $1 ORDER BY r.created_at DESC LIMIT 50`,
     [uid(q)],
   ));

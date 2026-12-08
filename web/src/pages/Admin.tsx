@@ -339,11 +339,18 @@ function Visits() {
   return (
     <div className="table-wrap">
       <table>
+        <thead>
+          <tr><th>{t('colDate')}</th><th>{t('colPartner')}</th><th>{t('colMember')}</th><th>{t('colWork')}</th><th className="num">{t('colBefore')}</th><th className="num">{t('colDiscount')}</th><th className="num">{t('colToPay')}</th></tr>
+        </thead>
         <tbody>
           {data.map((v) => (
             <tr key={v.id}>
-              <td>{dateTimeText(v.at, lang)}</td><td>{v.partner}</td><td className="mono">{v.memberNo}</td><td>{v.member}</td>
-              <td>{t(PLAN_KEY[v.plan as 'basic'])}</td><td>−{v.discount}%</td><td>{v.amountCents !== null ? money(v.amountCents, lang) : ''}</td><td>{v.savedCents !== null ? money(v.savedCents, lang) : ''}</td><td className="muted">{v.note}</td>
+              <td>{dateTimeText(v.at, lang)}</td><td>{v.partner}</td>
+              <td><span className="mono">{v.memberNo}</span> {v.member}<div className="small muted">{t(PLAN_KEY[v.plan as 'basic'])}</div></td>
+              <td>{v.note ?? '—'}</td>
+              <td className="num">{money(v.amountCents, lang)}</td>
+              <td className="num">−{v.discount}%{v.savedCents ? <div className="small muted">−{money(v.savedCents, lang)}</div> : null}</td>
+              <td className="num"><strong>{money(v.paidCents, lang)}</strong></td>
             </tr>
           ))}
         </tbody>

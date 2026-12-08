@@ -120,8 +120,8 @@ export async function adminStats(ctx: Ctx) {
 
 export async function adminVisits(ctx: Ctx) {
   return ctx.db.query(
-    `SELECT r.id, r.created_at AS at, r.plan, r.discount_pct AS discount, r.amount_cents AS "amountCents", r.saved_cents AS "savedCents", r.note,
-       p.name AS partner, u.member_no AS "memberNo", u.name AS member
+    `SELECT r.id, r.created_at AS at, r.plan, r.discount_pct AS discount, r.amount_cents AS "amountCents", r.saved_cents AS "savedCents",
+       r.amount_cents - coalesce(r.saved_cents, 0) AS "paidCents", r.note, p.name AS partner, u.member_no AS "memberNo", u.name AS member
      FROM redemptions r JOIN partners p ON p.id = r.partner_id JOIN users u ON u.id = r.user_id ORDER BY r.created_at DESC LIMIT 500`,
   );
 }

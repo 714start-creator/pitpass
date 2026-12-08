@@ -147,7 +147,7 @@ function MembershipBlock() {
 
 function Visits() {
   const { t, lang } = useApp();
-  const { data, error } = useData(() => api.get<{ id: string; at: string; discount: number; savedCents: number | null; partner: string; slug: string }[]>('/v1/membership/visits'), []);
+  const { data, error } = useData(() => api.get<{ id: string; at: string; discount: number; amountCents: number | null; savedCents: number | null; paidCents: number | null; note: string | null; partner: string; slug: string }[]>('/v1/membership/visits'), []);
   if (error) return <ErrorBox error={error} />;
   if (!data) return <Loading />;
   const total = data.reduce((s, v) => s + (v.savedCents ?? 0), 0);
@@ -160,9 +160,17 @@ function Visits() {
           <ul className="visit-list">
             {data.map((v) => (
               <li key={v.id}>
-                <Link to={`/partners/${v.slug}`}>{v.partner}</Link>
-                <span className="muted">{dateText(v.at, lang)}</span>
-                <span>−{v.discount}%{v.savedCents ? ` · ${money(v.savedCents, lang)}` : ''}</span>
+                <div className="row between wrap gap">
+                  <Link to={`/partners/${v.slug}`}><strong>{v.partner}</strong></Link>
+                  <span className="muted small">{dateText(v.at, lang)}</span>
+                </div>
+                {v.note ? <div>{v.note}</div> : null}
+                {v.amountCents !== null ? (
+                  <div className="visit-sum">
+                    <s className="muted">{money(v.amountCents, lang)}</s> → <strong>{money(v.paidCents, lang)}</strong>
+                    <span className="ok"> (−{v.discount}%, {t('visitSaved', { amount: money(v.savedCents, lang) })})</span>
+                  </div>
+                ) : <div className="small muted">−{v.discount}%</div>}
               </li>
             ))}
           </ul>

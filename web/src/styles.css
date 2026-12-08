@@ -329,3 +329,10 @@ tr:last-child td { border-bottom: 0; }
 .toast.error { background: var(--bad); color: #fff; }
 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+.num { text-align: right; white-space: nowrap; }
+.to-pay { display: grid; gap: 2px; background: var(--panel); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
+.to-pay strong { font: 700 22px var(--f-display); }
+.visit-sum { font-size: 15px; }
+.visit-list li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.logo-mark { flex: none; }

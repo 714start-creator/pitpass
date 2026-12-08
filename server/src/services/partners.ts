@@ -185,22 +185,23 @@ export async function verifyMember(ctx: Ctx, userId: string, partnerId: string, 
 export const redeemSchema = z.object({
   code: z.string().max(200).optional(),
   memberNo: z.string().max(20).optional(),
-  amountCents: z.number().int().min(0).max(10_000_000).optional(),
-  note: optText(300),
+  // the bill before the discount and what was done: both required, so member, partner and admin see the same full record
+  amountCents: z.number().int().min(1).max(10_000_000),
+  note: z.string().trim().min(2).max(300),
 });
 
 export async function recordVisit(ctx: Ctx, userId: string, partnerId: string, a: z.infer<typeof redeemSchema>) {
   const v = await verifyMember(ctx, userId, partnerId, a);
   if (!v.valid) throw new HttpError(409, v.reason, 'This card is not valid');
   const member = (await memberByNo(ctx, v.memberNo))!;
-  const saved = a.amountCents !== undefined ? Math.round((a.amountCents * v.discount) / 100) : null;
+  const saved = Math.round((a.amountCents * v.discount) / 100);
   const r = await one<{ id: string; created_at: string }>(
     ctx.db,
     `INSERT INTO redemptions(partner_id, user_id, plan, discount_pct, amount_cents, saved_cents, note, recorded_by)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, created_at`,
-    [partnerId, member.id, v.plan, v.discount, a.amountCents ?? null, saved, a.note ?? null, userId],
+    [partnerId, member.id, v.plan, v.discount, a.amountCents, saved, a.note, userId],
   );
-  return { id: r.id, createdAt: r.created_at, discount: v.discount, savedCents: saved };
+  return { id: r.id, createdAt: r.created_at, discount: v.discount, amountCents: a.amountCents, savedCents: saved, paidCents: a.amountCents - saved };
 }
 
 export async function partnerOverview(ctx: Ctx, userId: string, partnerId: string) {
@@ -220,7 +221,7 @@ export async function partnerOverview(ctx: Ctx, userId: string, partnerId: strin
   return {
     partner: { ...publicPartner(p), status: p.status },
     stats,
-    visits: visits.map((v) => ({ id: v.id, at: v.created_at, plan: v.plan, discount: v.discount_pct, amountCents: v.amount_cents, savedCents: v.saved_cents, note: v.note, memberNo: v.member_no, name: shortName(v.name) })),
+    visits: visits.map((v) => ({ id: v.id, at: v.created_at, plan: v.plan, discount: v.discount_pct, amountCents: v.amount_cents, savedCents: v.saved_cents, paidCents: v.amount_cents !== null ? v.amount_cents - (v.saved_cents ?? 0) : null, note: v.note, memberNo: v.member_no, name: shortName(v.name) })),
   };
 }
 

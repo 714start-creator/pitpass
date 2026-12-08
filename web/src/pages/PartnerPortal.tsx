@@ -9,7 +9,7 @@ import { Button, dateText, dateTimeText, ErrorBox, Field, Loading, money, Notice
 interface Overview {
   partner: Partner & { status: string };
   stats: { month: number; total: number; members: number };
-  visits: { id: string; at: string; plan: string; discount: number; amountCents: number | null; savedCents: number | null; note: string | null; memberNo: string; name: string }[];
+  visits: { id: string; at: string; plan: string; discount: number; amountCents: number | null; savedCents: number | null; paidCents: number | null; note: string | null; memberNo: string; name: string }[];
 }
 
 const PICK_KEY = 'pp.partner';
@@ -101,15 +101,18 @@ function VisitList({ visits }: { visits: Overview['visits'] }) {
       {!visits.length ? <p className="muted">{t('ppNoVisits')}</p> : (
         <div className="table-wrap">
           <table>
+            <thead>
+              <tr><th>{t('colDate')}</th><th>{t('colMember')}</th><th>{t('colWork')}</th><th className="num">{t('colBefore')}</th><th className="num">{t('colDiscount')}</th><th className="num">{t('colToPay')}</th></tr>
+            </thead>
             <tbody>
               {visits.map((v) => (
                 <tr key={v.id}>
                   <td>{dateTimeText(v.at, lang)}</td>
-                  <td><span className="mono">{v.memberNo}</span> {v.name}</td>
-                  <td>{t(PLAN_KEY[v.plan as 'basic'])}</td>
-                  <td>−{v.discount}%</td>
-                  <td>{v.amountCents !== null ? money(v.amountCents, lang) : ''}</td>
-                  <td className="muted">{v.note}</td>
+                  <td><span className="mono">{v.memberNo}</span> {v.name}<div className="small muted">{t(PLAN_KEY[v.plan as 'basic'])}</div></td>
+                  <td>{v.note ?? '—'}</td>
+                  <td className="num">{money(v.amountCents, lang)}</td>
+                  <td className="num">−{v.discount}%{v.savedCents ? <div className="small muted">−{money(v.savedCents, lang)}</div> : null}</td>
+                  <td className="num"><strong>{money(v.paidCents, lang)}</strong></td>
                 </tr>
               ))}
             </tbody>
@@ -184,14 +187,19 @@ function Result({ r, partnerId, input, onRecorded }: { r: VerifyResult; partnerI
       </div>
     );
 
+  const cents = Math.round(Number(amount.replace(',', '.')) * 100);
+  const amountOk = Number.isFinite(cents) && cents > 0;
+  const savedCents = amountOk ? Math.round((cents * r.discount) / 100) : 0;
+  const ready = amountOk && note.trim().length >= 2;
+
   async function record(e: FormEvent) {
     e.preventDefault();
+    if (!ready) return;
     setBusy(true);
     setError(null);
     try {
-      const cents = amount ? Math.round(Number(amount.replace(',', '.')) * 100) : undefined;
-      const v = await api.post<{ discount: number; savedCents: number | null }>(`/v1/partner/${partnerId}/visits`, { ...input, ...(cents !== undefined && Number.isFinite(cents) ? { amountCents: cents } : {}), ...(note ? { note } : {}) });
-      setDone(t('ppRecorded', { discount: v.discount, saved: v.savedCents ? t('ppSavedPart', { amount: money(v.savedCents, lang) }) : '' }));
+      const v = await api.post<{ discount: number; amountCents: number; savedCents: number; paidCents: number }>(`/v1/partner/${partnerId}/visits`, { ...input, amountCents: cents, note: note.trim() });
+      setDone(t('ppRecorded', { before: money(v.amountCents, lang), paid: money(v.paidCents, lang), discount: v.discount, saved: money(v.savedCents, lang) }));
       onRecorded?.();
     } catch (err) {
       setError(errorText(lang, err));
@@ -212,11 +220,18 @@ function Result({ r, partnerId, input, onRecorded }: { r: VerifyResult; partnerI
       {done ? <Notice tone="ok">{done}</Notice> : (
         <form className="form" onSubmit={record}>
           <div className="grid2">
-            <Field label={t('ppAmount')} htmlFor="pp-amount"><input id="pp-amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.,]/g, ''))} /></Field>
-            <Field label={t('ppNote')} htmlFor="pp-note"><input id="pp-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} /></Field>
+            <Field label={`${t('ppAmount')} *`} htmlFor="pp-amount"><input id="pp-amount" inputMode="decimal" required value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.,]/g, ''))} placeholder="400" /></Field>
+            <Field label={`${t('ppNote')} *`} htmlFor="pp-note"><input id="pp-note" required value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder={t('ppNotePh')} /></Field>
           </div>
+          {amountOk ? (
+            <div className="to-pay" aria-live="polite">
+              <span>{money(cents, lang)}</span>
+              <span className="muted">{t('ppDiscountLine', { discount: r.discount, saved: money(savedCents, lang) })}</span>
+              <strong>{t('ppToPay', { paid: money(cents - savedCents, lang) })}</strong>
+            </div>
+          ) : null}
           {error ? <Notice tone="bad">{error}</Notice> : null}
-          <Button type="submit" kind="primary" busy={busy}>{t('ppRecord')}</Button>
+          <Button type="submit" kind="primary" busy={busy} disabled={!ready}>{t('ppRecord')}</Button>
         </form>
       )}
     </div>

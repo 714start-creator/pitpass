@@ -93,11 +93,21 @@ test('membership: checkout, welcome email, card, partner checks it and records a
   const visit = await owner.api.post(`/v1/partner/${pid}/visits`, { code: card.code, amountCents: 40000, note: 'brakes' });
   assert.equal(visit.status, 200, JSON.stringify(visit.body));
   assert.equal(visit.body.savedCents, 6000);
+  assert.equal(visit.body.paidCents, 34000);
+  // bill and what was done are required
+  const noAmount = await owner.api.post(`/v1/partner/${pid}/visits`, { memberNo: me.memberNo, note: 'oil change' });
+  assert.equal(noAmount.status, 400);
+  const noNote = await owner.api.post(`/v1/partner/${pid}/visits`, { memberNo: me.memberNo, amountCents: 5000 });
+  assert.equal(noNote.status, 400);
   const mine = (await m.api.get('/v1/membership/visits')).body;
   assert.equal(mine.length, 1);
   assert.equal(mine[0].partner, 'Prairie Auto Care');
+  assert.equal(mine[0].note, 'brakes');
+  assert.equal(mine[0].amountCents, 40000);
+  assert.equal(mine[0].paidCents, 34000);
   const overview = (await owner.api.get(`/v1/partner/${pid}`)).body;
   assert.equal(overview.stats.total, 1);
+  assert.equal(overview.visits[0].paidCents, 34000);
 
   // typed member number works too, with or without the PP- prefix
   const typed = (await owner.api.post(`/v1/partner/${pid}/verify`, { memberNo: me.memberNo.slice(3) })).body;
