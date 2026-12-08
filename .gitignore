@@ -1,0 +1,11 @@
+node_modules/
+dist/
+uploads/
+.env
+.expo/
+ios/
+android/
+*.log
+package-lock.json
+.ssr/
+server/.env

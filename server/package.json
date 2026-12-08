@@ -1,0 +1,27 @@
+{
+  "name": "pitpass-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Car-owner membership: partner discounts, member card, Stripe subscriptions",
+  "type": "module",
+  "engines": { "node": ">=22.12" },
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "start": "node dist/main.js",
+    "build": "esbuild \"src/**/*.ts\" --outdir=dist --platform=node --format=esm --target=node22 --log-level=warning",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --import tsx --test --test-concurrency=1 --test-timeout=120000 test/*.test.ts",
+    "test:local": "scripts/with-test-db.sh npm test"
+  },
+  "dependencies": {
+    "pg": "^8.13.1",
+    "zod": "^3.25.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/pg": "^8.11.10",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "esbuild": "^0.25.0"
+  }
+}
