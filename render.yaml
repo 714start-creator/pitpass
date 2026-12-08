@@ -6,7 +6,7 @@ services:
   - type: web
     runtime: docker
     name: pitpass
-    plan: free
+    plan: starter
     region: oregon
     dockerfilePath: ./Dockerfile
     dockerContext: .
