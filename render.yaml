@@ -1,7 +1,7 @@
 # Render Blueprint: test server with the website, API and a PostgreSQL database.
 # Render → New → Blueprint → pick this repository → Apply.
-# TEST MODE (NODE_ENV=development, no Stripe keys): SMS codes on the page, checkout simulated,
-# emails only in the log, demo partners added. Not for real customers.
+# LIVE: NODE_ENV=production. Secrets (Stripe, Twilio) are set in the Render dashboard, not here.
+# For a test copy set NODE_ENV=development and SEED_DEMO=1 and leave the Stripe/Twilio keys out.
 services:
   - type: web
     runtime: docker
@@ -13,9 +13,9 @@ services:
     healthCheckPath: /health
     envVars:
       - key: NODE_ENV
-        value: development
+        value: production
       - key: SEED_DEMO
-        value: "1"
+        value: "0"
       - key: BRAND_NAME
         value: PitPass
       - key: DATABASE_URL
