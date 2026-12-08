@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { Ctx } from '../ctx.js';
 import { maybeOne, one } from '../db/db.js';
 import { HELP_KINDS } from '../data.js';
+import { termPrice, type Plan, type Term } from '../config.js';
 import { bad, HttpError, notFound } from '../lib/errors.js';
 import { isActive, type MembershipRow } from './membership.js';
 import { notifyTeam } from './notify.js';
@@ -84,11 +85,12 @@ export async function adminMembers(ctx: Ctx, q?: string | null) {
   const like = q ? `%${q.toLowerCase()}%` : null;
   return ctx.db.query(
     `SELECT u.id, u.member_no AS "memberNo", u.name, u.phone, u.email, u.city, u.lang, u.created_at AS "createdAt", u.blocked,
-       m.plan, m.status, m.current_period_end AS "paidUntil", m.cancel_at_period_end AS "cancelAtPeriodEnd",
+       m.plan, m.status, m.current_period_end AS "paidUntil", m.cancel_at_period_end AS "cancelAtPeriodEnd", m.months, m.renew_monthly AS "renewMonthly",
+       c.make AS "carMake", c.model AS "carModel", c.year AS "carYear", c.engine AS "carEngine", c.plate AS "carPlate",
        (SELECT count(*)::int FROM redemptions r WHERE r.user_id = u.id) AS visits,
        (SELECT coalesce(sum(saved_cents), 0)::int FROM redemptions r WHERE r.user_id = u.id) AS "savedCents"
-     FROM users u LEFT JOIN memberships m ON m.user_id = u.id
-     WHERE ($1::text IS NULL OR lower(u.name) LIKE $1 OR u.phone LIKE $1 OR lower(u.member_no) LIKE $1 OR lower(u.email) LIKE $1)
+     FROM users u LEFT JOIN memberships m ON m.user_id = u.id LEFT JOIN member_cars c ON c.user_id = u.id
+     WHERE ($1::text IS NULL OR lower(u.name) LIKE $1 OR u.phone LIKE $1 OR lower(u.member_no) LIKE $1 OR lower(u.email) LIKE $1 OR lower(c.plate) LIKE $1)
      ORDER BY u.created_at DESC LIMIT 500`,
     [like],
   );
@@ -100,28 +102,34 @@ export async function adminSetBlocked(ctx: Ctx, userId: string, blocked: boolean
 }
 
 export async function adminStats(ctx: Ctx) {
-  const plans = await ctx.db.query<{ plan: string; n: number }>(
-    `SELECT plan, count(*)::int AS n FROM memberships WHERE status IN ('active', 'trialing', 'past_due') GROUP BY plan`,
+  const rows = await ctx.db.query<{ plan: Plan; months: Term; n: number }>(
+    `SELECT plan, months, count(*)::int AS n FROM memberships WHERE status IN ('active', 'trialing', 'past_due') GROUP BY plan, months`,
   );
-  const by = Object.fromEntries(plans.map((p) => [p.plan, p.n])) as Record<string, number>;
-  const mrr = (by.basic ?? 0) * ctx.cfg.prices.basic + (by.standard ?? 0) * ctx.cfg.prices.standard + (by.premium ?? 0) * ctx.cfg.prices.premium;
-  const other = await one<{ users: number; pastDue: number; partners: number; pending: number; visits30: number; saved30: number; newRequests: number }>(
+  const members: Record<string, number> = Object.fromEntries(ctx.cfg.visiblePlans.map((p) => [p, 0]));
+  let mrr = 0;
+  for (const r of rows) {
+    members[r.plan] = (members[r.plan] ?? 0) + r.n;
+    // prepaid terms count as their monthly share
+    mrr += Math.round((termPrice(ctx.cfg, r.plan, r.months) / r.months) * r.n);
+  }
+  const other = await one<{ users: number; pastDue: number; partners: number; pending: number; pendingDiscounts: number; visits30: number; saved30: number; newRequests: number }>(
     ctx.db,
     `SELECT (SELECT count(*)::int FROM users) AS users,
        (SELECT count(*)::int FROM memberships WHERE status = 'past_due') AS "pastDue",
        (SELECT count(*)::int FROM partners WHERE status = 'active' AND NOT is_demo) AS partners,
        (SELECT count(*)::int FROM partners WHERE status = 'pending') AS pending,
+       (SELECT count(*)::int FROM partners WHERE pending_discounts IS NOT NULL) AS "pendingDiscounts",
        (SELECT count(*)::int FROM redemptions WHERE created_at > now() - interval '30 days') AS visits30,
        (SELECT coalesce(sum(saved_cents), 0)::int FROM redemptions WHERE created_at > now() - interval '30 days') AS saved30,
        (SELECT count(*)::int FROM help_requests WHERE status = 'new') AS "newRequests"`,
   );
-  return { members: { basic: by.basic ?? 0, standard: by.standard ?? 0, premium: by.premium ?? 0 }, mrrCents: mrr, ...other };
+  return { members, mrrCents: mrr, ...other };
 }
 
 export async function adminVisits(ctx: Ctx) {
   return ctx.db.query(
     `SELECT r.id, r.created_at AS at, r.plan, r.discount_pct AS discount, r.amount_cents AS "amountCents", r.saved_cents AS "savedCents",
-       r.amount_cents - coalesce(r.saved_cents, 0) AS "paidCents", r.note, p.name AS partner, u.member_no AS "memberNo", u.name AS member
+       r.amount_cents - coalesce(r.saved_cents, 0) AS "paidCents", r.note, r.guest_name AS guest, p.name AS partner, u.member_no AS "memberNo", u.name AS member
      FROM redemptions r JOIN partners p ON p.id = r.partner_id JOIN users u ON u.id = r.user_id ORDER BY r.created_at DESC LIMIT 500`,
   );
 }

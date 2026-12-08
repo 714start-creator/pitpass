@@ -2,7 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, navigate, useApp, useLocation } from '../lib/app';
 import { api, fieldErrors } from '../lib/api';
 import { errorText } from '../lib/i18n';
-import { PLANS, type Me, type Plan } from '../lib/types';
+import type { Me, Partner, Plan, Term } from '../lib/types';
+import type { Key } from '../lib/i18n';
 import { Button, dateText, dollars, ErrorBox, Field, Loading, money, Notice, PageHead, PlanBadge, PLAN_KEY, RequireAuth, useData } from '../lib/ui';
 
 export function Account() {
@@ -10,9 +11,11 @@ export function Account() {
 }
 
 function AccountInner() {
-  const { t, me, refreshMe, signOut } = useApp();
+  const { t, me, refreshMe, signOut, site } = useApp();
   const { query } = useLocation();
   const wantPlan = query.get('plan') as Plan | null;
+  const wantMonths = ([1, 3, 6, 12].includes(Number(query.get('months'))) ? Number(query.get('months')) : 1) as Term;
+  const wantRenewMonthly = query.get('renew') === 'monthly';
   const welcome = query.get('welcome') === '1';
   const portal = query.get('portal') === 'test';
   const m = me!.membership;
@@ -40,10 +43,12 @@ function AccountInner() {
       <div className="split">
         <div className="stack">
           <MembershipBlock />
+          {m?.active ? <GuestBlock /> : null}
           {m ? <Visits /> : null}
         </div>
         <div className="stack">
-          <Profile wantPlan={!m?.active && wantPlan && PLANS.includes(wantPlan) ? wantPlan : null} />
+          <Profile want={!m?.active && wantPlan && site.plans.includes(wantPlan) ? { plan: wantPlan, months: wantMonths, renewMonthly: wantRenewMonthly } : null} />
+          <CarForm />
           {me!.partners.map((p) => (
             <Notice key={p.id} tone="info">{t('partnerAccess', { name: p.name })} <Link to="/partner">{t('navPartnerPage')} →</Link></Notice>
           ))}
@@ -60,7 +65,7 @@ function MembershipBlock() {
   const m = me!.membership;
   const [confirm, setConfirm] = useState<null | { kind: 'cancel' } | { kind: 'change'; plan: Plan }>(() => {
     const c = query.get('change') as Plan | null;
-    return c && PLANS.includes(c) && m?.active && c !== m.plan ? { kind: 'change', plan: c } : null;
+    return c && site.plans.includes(c) && m?.active && c !== m.plan ? { kind: 'change', plan: c } : null;
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -102,7 +107,15 @@ function MembershipBlock() {
         <PlanBadge plan={m.plan} />
       </div>
       <p className={m.status === 'past_due' ? 'err' : 'ok'}><strong>{m.status === 'past_due' ? t('statusPastDue') : t('statusActive')}</strong></p>
+      {m.months > 1 ? <p className="small">{t('termPaid', { months: m.months })}</p> : null}
       <p>{m.cancelAtPeriodEnd ? t('endsOn', { date: dateText(m.currentPeriodEnd, lang) }) : t('renewsOn', { date: dateText(m.currentPeriodEnd, lang) })}</p>
+      {m.months > 1 && !m.cancelAtPeriodEnd ? (
+        <fieldset className="renew">
+          <legend>{t('renewalChange')}</legend>
+          <label className="check"><input type="radio" name="acc-renew" checked={!m.renewMonthly} disabled={busy} onChange={() => act('/v1/membership/renewal', { monthly: false })} /> <span>{t('renewSame')}</span></label>
+          <label className="check"><input type="radio" name="acc-renew" checked={m.renewMonthly} disabled={busy} onChange={() => act('/v1/membership/renewal', { monthly: true })} /> <span>{t('renewMonthly')}</span></label>
+        </fieldset>
+      ) : null}
       <p className="small muted">{t('memberNoLabel')}: <span className="mono">{me!.memberNo}</span></p>
       <div className="actions">
         <Link to="/card" className="btn primary">{t('openCard')}</Link>
@@ -111,14 +124,20 @@ function MembershipBlock() {
 
       <h3 className="h4">{t('changePlan')}</h3>
       <div className="row gap wrap">
-        {PLANS.filter((p) => p !== m.plan).map((p) => (
-          <Button key={p} small onClick={() => setConfirm({ kind: 'change', plan: p })}>{t(PLAN_KEY[p])} · {dollars(site.prices[p], lang)}{t('perMonth')}</Button>
+        {site.plans.filter((p) => p !== m.plan).map((p) => (
+          <Button key={p} small onClick={() => setConfirm({ kind: 'change', plan: p })}>
+            {t(PLAN_KEY[p])} · {m.months === 1 ? `${dollars(site.prices[p], lang)}${t('perMonth')}` : `${dollars(site.termPrices[p]?.[m.months] ?? 0, lang)} / ${t(`term_${m.months}` as Key)}`}
+          </Button>
         ))}
       </div>
 
       {confirm?.kind === 'change' ? (
         <div className="confirm" role="dialog" aria-label={t('changePlan')}>
-          <p>{t('changeConfirm', { plan: t(PLAN_KEY[confirm.plan]), price: site.prices[confirm.plan] / 100 })}</p>
+          <p>
+            {m.months === 1
+              ? t('changeConfirm', { plan: t(PLAN_KEY[confirm.plan]), price: site.prices[confirm.plan] / 100 })
+              : t('changeConfirmTerm', { plan: t(PLAN_KEY[confirm.plan]), price: dollars(site.termPrices[confirm.plan]?.[m.months] ?? 0, lang), term: t(`term_${m.months}` as Key) })}
+          </p>
           <div className="row gap">
             <Button kind="primary" busy={busy} onClick={() => act('/v1/membership/plan', { plan: confirm.plan })}>{t('changeYes')}</Button>
             <Button kind="ghost" onClick={() => setConfirm(null)}>{t('cancel')}</Button>
@@ -180,14 +199,23 @@ function Visits() {
   );
 }
 
-function Profile({ wantPlan }: { wantPlan: Plan | null }) {
+function Missing() {
+  const { t, me } = useApp();
+  if (!me!.missing.length) return null;
+  return <Notice tone="warn">{t('profileMissing', { list: me!.missing.map((k) => t(`missing_${k}` as Key)).join(', ') })}</Notice>;
+}
+
+function Profile({ want }: { want: { plan: Plan; months: Term; renewMonthly: boolean } | null }) {
   const { t, me, lang, site, refreshMe, toast } = useApp();
-  const [f, setF] = useState({ name: me!.name ?? '', email: me!.email ?? '', city: me!.city ?? 'Edmonton' });
+  const [f, setF] = useState({ name: me!.name ?? '', email: me!.email ?? '', city: me!.city ?? '' });
   const [terms, setTerms] = useState(me!.termsAccepted);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errs, setErrs] = useState<Record<string, string>>({});
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+  const complete = Boolean(f.name.trim() && f.email.trim() && f.city && terms);
+  // the car is saved in its own form; checkout starts from here once both are done
+  const carMissing = me!.missing.includes('car');
 
   async function save(e: FormEvent) {
     e.preventDefault();
@@ -195,10 +223,10 @@ function Profile({ wantPlan }: { wantPlan: Plan | null }) {
     setError(null);
     setErrs({});
     try {
-      await api.patch<Me>('/v1/me', { name: f.name, ...(f.email ? { email: f.email } : {}), city: f.city, ...(terms && !me!.termsAccepted ? { acceptTerms: true } : {}) });
-      await refreshMe();
-      if (wantPlan && terms) {
-        const r = await api.post<{ url: string }>('/v1/membership/checkout', { plan: wantPlan, lang });
+      await api.patch<Me>('/v1/me', { name: f.name, email: f.email, ...(f.city ? { city: f.city } : {}), ...(terms && !me!.termsAccepted ? { acceptTerms: true } : {}) });
+      const fresh = await refreshMe();
+      if (want && fresh && !fresh.missing.length) {
+        const r = await api.post<{ url: string }>('/v1/membership/checkout', { plan: want.plan, months: want.months, renewMonthly: want.renewMonthly, lang });
         location.href = r.url;
         return;
       }
@@ -211,15 +239,23 @@ function Profile({ wantPlan }: { wantPlan: Plan | null }) {
     }
   }
 
+  const total = want ? site.termPrices[want.plan]?.[want.months] ?? site.prices[want.plan] : 0;
   return (
     <form className="card form" onSubmit={save} noValidate id="profile">
       <h2 className="h3">{t('profileTitle')}</h2>
-      {wantPlan ? <Notice tone="info"><PlanBadge plan={wantPlan} /> {dollars(site.prices[wantPlan], lang)}{t('perMonth')}</Notice> : null}
-      <Field label={t('nameLabel')} hint={t('nameHint')} htmlFor="p-name" error={errs.name}><input id="p-name" value={f.name} onChange={set('name')} required autoComplete="name" /></Field>
-      <Field label={t('emailLabel')} hint={t('emailHint')} htmlFor="p-email" error={errs.email}><input id="p-email" type="email" value={f.email} onChange={set('email')} autoComplete="email" /></Field>
-      <Field label={t('cityLabel')} htmlFor="p-city">
-        <input id="p-city" list="p-cities" value={f.city} onChange={set('city')} />
-        <datalist id="p-cities">{site.cities.map((c) => <option key={c.slug} value={c.name} />)}</datalist>
+      {want ? (
+        <Notice tone="info">
+          <PlanBadge plan={want.plan} /> {dollars(total, lang)}{want.months === 1 ? t('perMonth') : ` / ${t(`term_${want.months}` as Key)}`}
+        </Notice>
+      ) : null}
+      <Missing />
+      <Field label={`${t('nameLabel')} *`} hint={t('nameHint')} htmlFor="p-name" error={errs.name}><input id="p-name" value={f.name} onChange={set('name')} required autoComplete="name" /></Field>
+      <Field label={`${t('emailLabel')} *`} hint={t('emailHint')} htmlFor="p-email" error={errs.email}><input id="p-email" type="email" value={f.email} onChange={set('email')} required autoComplete="email" /></Field>
+      <Field label={`${t('cityLabel')} *`} htmlFor="p-city" error={errs.city}>
+        <select id="p-city" value={f.city} onChange={set('city')} required>
+          <option value="" disabled>{t('cityChoose')}</option>
+          {site.cities.map((c) => <option key={c.slug} value={c.name}>{c.name}</option>)}
+        </select>
       </Field>
       {!me!.termsAccepted ? (
         <label className="check">
@@ -233,10 +269,135 @@ function Profile({ wantPlan }: { wantPlan: Plan | null }) {
         </label>
       ) : null}
       {error ? <Notice tone="bad">{error}</Notice> : null}
-      <Button type="submit" kind="primary" busy={busy} disabled={Boolean(wantPlan) && (!terms || !f.name.trim())}>
-        {wantPlan ? `${t('plansChoose', { plan: t(PLAN_KEY[wantPlan]) })} →` : t('save')}
+      <Button type="submit" kind="primary" busy={busy} disabled={Boolean(want) && !complete}>
+        {want && !carMissing ? `${t('plansChoose', { plan: t(PLAN_KEY[want.plan]) })} →` : t('save')}
       </Button>
     </form>
+  );
+}
+
+const CURRENT_YEAR = new Date().getFullYear();
+
+function CarForm() {
+  const { t, me, lang, refreshMe, toast } = useApp();
+  const car = me!.car;
+  const [f, setF] = useState({ make: car?.make ?? '', model: car?.model ?? '', year: car ? String(car.year) : '', engine: car?.engine ?? '', plate: car?.plate ?? '' });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [errs, setErrs] = useState<Record<string, string>>({});
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: k === 'plate' ? e.target.value.toUpperCase() : e.target.value });
+  const locked = Boolean(car?.changeableFrom);
+  const ready = Boolean(f.make.trim() && f.model.trim() && f.year && f.engine.trim() && f.plate.trim());
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    setErrs({});
+    try {
+      await api.patch('/v1/me/car', { ...f, year: Number(f.year) });
+      await refreshMe();
+      toast(t('saved'));
+    } catch (err) {
+      setErrs(fieldErrors(err));
+      setError(errorText(lang, err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="card form" onSubmit={save} noValidate id="car">
+      <h2 className="h3">{t('carTitle')}</h2>
+      <p className="small muted">{t('carHint')}</p>
+      {locked ? <Notice tone="info">{t('carLocked', { date: dateText(car!.changeableFrom, lang) })}</Notice> : null}
+      <fieldset disabled={locked} className="plain">
+        <div className="grid2">
+          <Field label={`${t('carMake')} *`} htmlFor="car-make" error={errs.make}><input id="car-make" value={f.make} onChange={set('make')} placeholder="Toyota" /></Field>
+          <Field label={`${t('carModel')} *`} htmlFor="car-model" error={errs.model}><input id="car-model" value={f.model} onChange={set('model')} placeholder="RAV4" /></Field>
+          <Field label={`${t('carYear')} *`} htmlFor="car-year" error={errs.year}>
+            <select id="car-year" value={f.year} onChange={set('year')}>
+              <option value="" disabled>—</option>
+              {Array.from({ length: CURRENT_YEAR + 2 - 1980 }, (_, i) => CURRENT_YEAR + 1 - i).map((y) => <option key={y} value={y}>{y}</option>)}
+            </select>
+          </Field>
+          <Field label={`${t('carEngine')} *`} htmlFor="car-engine" error={errs.engine}><input id="car-engine" value={f.engine} onChange={set('engine')} placeholder={t('carEnginePh')} /></Field>
+        </div>
+        <Field label={`${t('carPlate')} *`} htmlFor="car-plate" error={errs.plate}><input id="car-plate" value={f.plate} onChange={set('plate')} className="mono" placeholder="ABC-1234" autoCapitalize="characters" /></Field>
+        {error ? <Notice tone="bad">{error}</Notice> : null}
+        {!locked ? <Button type="submit" kind={car ? 'secondary' : 'primary'} busy={busy} disabled={!ready}>{t('carSave')}</Button> : null}
+      </fieldset>
+    </form>
+  );
+}
+
+function GuestBlock() {
+  const { t, me, lang, site, refreshMe } = useApp();
+  const g = me!.guest;
+  const [open, setOpen] = useState(false);
+  const [f, setF] = useState({ partnerId: '', guestName: '', guestPhone: '' });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [sent, setSent] = useState<string | null>(null);
+  const partners = useData(() => (open ? api.get<Partner[]>('/v1/partners') : Promise.resolve([] as Partner[])), [open]);
+  if (!g) return null;
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+
+  async function send(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api.post<{ code: string; expiresAt: string }>('/v1/membership/guest', f);
+      setSent(t('guestSent', { code: r.code, phone: f.guestPhone, date: dateText(r.expiresAt, lang) }));
+      setOpen(false);
+      await refreshMe();
+    } catch (err) {
+      setError(errorText(lang, err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const last = g.last;
+  const status = last ? (last.usedAt ? t('guestUsed') : new Date(last.expiresAt) < new Date() ? t('guestExpired') : t('guestWaiting')) : '';
+  return (
+    <section className="card" id="guest">
+      <h2 className="h3">{t('guestTitle')}</h2>
+      {!g.allowedPlan ? (
+        <>
+          <p className="muted">{t('guestBasic')}</p>
+          {site.plans.includes('standard') ? <Link to="/account?change=standard" className="btn small">{t('plansSwitch', { plan: t(PLAN_KEY.standard) })}</Link> : null}
+        </>
+      ) : (
+        <>
+          <p className="muted small">{t('guestLead')}</p>
+          {sent ? <Notice tone="ok">{sent}</Notice> : null}
+          {last ? <p className="small">{t('guestLast', { name: last.guestName, partner: last.partner, status })} · <span className="mono">{last.code}</span></p> : null}
+          {!g.available && g.nextAvailableAt ? <p className="small muted">{t('guestNext', { date: dateText(g.nextAvailableAt, lang) })}</p> : null}
+          {g.available && !open ? <Button kind="primary" onClick={() => setOpen(true)}>{t('guestTitle')} →</Button> : null}
+          {open ? (
+            <form className="form" onSubmit={send}>
+              <Field label={t('guestPartner')} htmlFor="g-partner">
+                <select id="g-partner" value={f.partnerId} onChange={set('partnerId')} required>
+                  <option value="" disabled>—</option>
+                  {(partners.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name} · {p.city}</option>)}
+                </select>
+              </Field>
+              <div className="grid2">
+                <Field label={t('guestName')} htmlFor="g-name"><input id="g-name" value={f.guestName} onChange={set('guestName')} required /></Field>
+                <Field label={t('guestPhone')} htmlFor="g-phone"><input id="g-phone" type="tel" value={f.guestPhone} onChange={set('guestPhone')} required /></Field>
+              </div>
+              {error ? <Notice tone="bad">{error}</Notice> : null}
+              <div className="row gap">
+                <Button type="submit" kind="primary" busy={busy} disabled={!f.partnerId || f.guestName.trim().length < 2 || f.guestPhone.replace(/\D/g, '').length < 10}>{t('guestSend')}</Button>
+                <Button kind="ghost" onClick={() => setOpen(false)}>{t('cancel')}</Button>
+              </div>
+            </form>
+          ) : null}
+        </>
+      )}
+    </section>
   );
 }
 
@@ -249,7 +410,7 @@ function TestCheckoutInner() {
   const { t, lang, refreshMe } = useApp();
   const { query } = useLocation();
   const id = query.get('session') ?? '';
-  const { data, error } = useData(() => api.get<{ plan: Plan; amountCents: number }>(`/v1/membership/test-checkout/${encodeURIComponent(id)}`), [id]);
+  const { data, error } = useData(() => api.get<{ plan: Plan; months: Term; amountCents: number }>(`/v1/membership/test-checkout/${encodeURIComponent(id)}`), [id]);
   const [busy, setBusy] = useState(false);
   async function pay() {
     setBusy(true);
@@ -263,7 +424,7 @@ function TestCheckoutInner() {
     <div className="narrow">
       <PageHead title={t('checkoutTitle')} lead={t('checkoutText')} />
       <section className="card">
-        <p><PlanBadge plan={data.plan} /> <strong>{money(data.amountCents, lang)}</strong>{t('perMonth')}</p>
+        <p><PlanBadge plan={data.plan} /> <strong>{money(data.amountCents, lang)}</strong>{data.months === 1 ? t('perMonth') : ` / ${t(`term_${data.months}` as Key)}`}</p>
         <Button kind="primary" busy={busy} onClick={pay}>{t('checkoutPay', { amount: money(data.amountCents, lang) })}</Button>
       </section>
     </div>

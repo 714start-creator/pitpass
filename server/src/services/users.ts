@@ -5,8 +5,9 @@ import { isPgCode, maybeOne, one, PgCode } from '../db/db.js';
 import type { AuthUser } from '../http/router.js';
 import { signToken, verifyToken } from '../lib/crypto.js';
 import { bad, HttpError } from '../lib/errors.js';
-import { LANG_CODES } from '../data.js';
-import { membershipDto, type MembershipRow } from './membership.js';
+import { CITIES, LANG_CODES } from '../data.js';
+import { membershipDto, missingForCheckout, type MembershipRow } from './membership.js';
+import { guestStatus } from './guests.js';
 
 export interface UserRow {
   id: string;
@@ -81,6 +82,7 @@ export async function getMe(ctx: Ctx, userId: string) {
     'SELECT p.id, p.name, p.slug, p.status FROM partner_staff s JOIN partners p ON p.id = s.partner_id WHERE s.user_id = $1 ORDER BY p.name',
     [userId],
   );
+  const car = await maybeOne<CarRow>(ctx.db, 'SELECT * FROM member_cars WHERE user_id = $1', [userId]);
   return {
     id: u.id,
     phone: u.phone,
@@ -92,6 +94,9 @@ export async function getMe(ctx: Ctx, userId: string) {
     isAdmin: u.is_admin,
     termsAccepted: u.terms_accepted_at !== null,
     membership: m ? membershipDto(m, ctx.now()) : null,
+    car: car ? carDto(car, ctx.now(), ctx.cfg.carChangeDays) : null,
+    missing: await missingForCheckout(ctx, u),
+    guest: m ? await guestStatus(ctx, userId, m) : null,
     partners,
   };
 }
@@ -100,7 +105,7 @@ export const profileSchema = z.object({
   name: z.string().trim().min(1).max(80).optional(),
   email: z.string().trim().email().max(120).optional(),
   lang: z.enum(LANG_CODES).optional(),
-  city: z.string().trim().max(60).optional(),
+  city: z.string().trim().max(60).refine((c) => CITIES.some((x) => x.name === c), 'Choose a city from the list').optional(),
   acceptTerms: z.literal(true).optional(),
 });
 
@@ -110,6 +115,64 @@ export async function updateProfile(ctx: Ctx, userId: string, p: z.infer<typeof 
        terms_accepted_at = CASE WHEN $6 AND terms_accepted_at IS NULL THEN now() ELSE terms_accepted_at END
      WHERE id = $1`,
     [userId, p.name ?? null, p.email?.toLowerCase() ?? null, p.lang ?? null, p.city ?? null, p.acceptTerms === true],
+  );
+  return getMe(ctx, userId);
+}
+
+// ---------------------------------------------------------------- the member's car (one per member)
+
+export interface CarRow {
+  user_id: string;
+  make: string;
+  model: string;
+  year: number;
+  engine: string;
+  plate: string;
+  self_changed_at: string | null;
+  updated_at: string;
+}
+
+export const carSchema = z.object({
+  make: z.string().trim().min(2).max(40),
+  model: z.string().trim().min(1).max(40),
+  year: z.coerce.number().int().min(1950).max(new Date().getFullYear() + 1),
+  engine: z.string().trim().min(1).max(20),
+  plate: z.string().trim().min(2).max(12).transform((p) => p.toUpperCase().replace(/\s+/g, ' ')),
+});
+
+export function carDto(c: CarRow, now: Date, changeDays: number) {
+  const next = c.self_changed_at ? new Date(new Date(c.self_changed_at).getTime() + changeDays * 86400_000) : null;
+  return {
+    make: c.make,
+    model: c.model,
+    year: c.year,
+    engine: c.engine,
+    plate: c.plate,
+    /** when the member may change the car again themselves; null = now */
+    changeableFrom: next && next > now ? next.toISOString() : null,
+  };
+}
+
+/** One line for partners and admins: "Toyota RAV4 2018 · 2.5L · ABC-1234". */
+export const carLine = (c: Pick<CarRow, 'make' | 'model' | 'year' | 'engine' | 'plate'>) => `${c.make} ${c.model} ${c.year} · ${c.engine} · ${c.plate}`;
+
+/**
+ * Sets the member's car. The first time is free; after that a member may change it once every CAR_CHANGE_DAYS,
+ * an admin at any time.
+ */
+export async function setCar(ctx: Ctx, userId: string, c: z.infer<typeof carSchema>, byAdmin = false) {
+  const cur = await maybeOne<CarRow>(ctx.db, 'SELECT * FROM member_cars WHERE user_id = $1', [userId]);
+  const same = cur && cur.make === c.make && cur.model === c.model && cur.year === c.year && cur.engine === c.engine && cur.plate === c.plate;
+  if (same) return getMe(ctx, userId);
+  if (cur && !byAdmin) {
+    const d = carDto(cur, ctx.now(), ctx.cfg.carChangeDays);
+    if (d.changeableFrom) throw new HttpError(409, 'car_change_too_soon', 'You can change your car once every 6 months. Write to us if it is urgent.', { changeableFrom: d.changeableFrom });
+  }
+  await ctx.db.query(
+    `INSERT INTO member_cars(user_id, make, model, year, engine, plate, self_changed_at) VALUES ($1, $2, $3, $4, $5, $6, NULL)
+     ON CONFLICT (user_id) DO UPDATE SET make = $2, model = $3, year = $4, engine = $5, plate = $6, updated_at = now(),
+       self_changed_at = CASE WHEN $7 THEN member_cars.self_changed_at ELSE now() END`,
+    [userId, c.make, c.model, c.year, c.engine, c.plate, byAdmin],
   );
   return getMe(ctx, userId);
 }

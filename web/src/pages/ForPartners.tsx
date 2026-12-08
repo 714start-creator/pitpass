@@ -3,7 +3,6 @@ import { useApp } from '../lib/app';
 import { api, fieldErrors } from '../lib/api';
 import { errorText } from '../lib/i18n';
 import { Button, catKey, Field, langKey, Notice, PageHead, PLAN_KEY } from '../lib/ui';
-import { PLANS } from '../lib/types';
 
 const LANGS = ['en', 'uk', 'ru', 'fr'];
 
@@ -33,26 +32,39 @@ export function ForPartners() {
 
 function PartnerForm() {
   const { t, lang, site } = useApp();
-  const [f, setF] = useState({ name: '', category: 'repair', city: 'Edmonton', address: '', phone: '', email: '', website: '', contactName: '', description: '', message: '', discountBasic: '10', discountStandard: '15', discountPremium: '25' });
+  const [f, setF] = useState({ name: '', category: 'repair', city: 'Edmonton', address: '', phone: '', email: '', website: '', contactName: '', description: '', message: '', discountBasic: '10', discountStandard: '15', discountPremium: '' });
   const [langs, setLangs] = useState<string[]>(['en']);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errs, setErrs] = useState<Record<string, string>>({});
-  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+  const [overOk, setOverOk] = useState(false);
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => {
+    setF({ ...f, [k]: e.target.value });
+    if (k.startsWith('discount')) setOverOk(false);
+  };
+  const dKey = (p: string) => (`discount${p[0]!.toUpperCase()}${p.slice(1)}`) as 'discountBasic' | 'discountStandard' | 'discountPremium';
+  // 10% / 20% are a guide, not a limit: above it, ask once before sending
+  const over = site.plans.filter((p) => Number(f[dKey(p)]) > site.discountMax[p]);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (over.length && !overOk) {
+      setError(null);
+      setOverOk(true);
+      return;
+    }
     setBusy(true);
     setError(null);
     setErrs({});
     try {
+      const { discountPremium: _p, ...rest } = f;
       await api.post('/v1/partner-applications', {
-        ...f,
+        ...rest,
         languages: langs,
         discountBasic: Number(f.discountBasic) || 0,
         discountStandard: Number(f.discountStandard) || 0,
-        discountPremium: Number(f.discountPremium) || 0,
+        ...(site.plans.includes('premium') ? { discountPremium: Number(f.discountPremium) || 0 } : {}),
       });
       setDone(true);
     } catch (err) {
@@ -85,9 +97,9 @@ function PartnerForm() {
         <Field label={t('fpContact')} htmlFor={id('contactName')} error={errs.contactName}><input id={id('contactName')} value={f.contactName} onChange={set('contactName')} required autoComplete="name" /></Field>
         <Field label={<>{t('fpWebsite')} <span className="muted">({t('optional')})</span></>} htmlFor={id('website')}><input id={id('website')} value={f.website} onChange={set('website')} /></Field>
       </div>
-      <Field label={<>{t('fpDescription')} <span className="muted">({t('optional')})</span></>} htmlFor={id('description')}><textarea id={id('description')} rows={3} value={f.description} onChange={set('description')} /></Field>
+      <Field label={`${t('fpDescription')} *`} hint={t('fpDescriptionHint')} htmlFor={id('description')} error={errs.description}><textarea id={id('description')} rows={3} required value={f.description} onChange={set('description')} /></Field>
       <fieldset className="field">
-        <legend>{t('fpLanguages')}</legend>
+        <legend>{t('fpLanguages')} *</legend>
         <div className="chips">
           {LANGS.map((l) => (
             <label key={l} className={`chip ${langs.includes(l) ? 'on' : ''}`}>
@@ -96,20 +108,24 @@ function PartnerForm() {
             </label>
           ))}
         </div>
+        {errs.languages || (langs.length === 0 && error) ? <div className="field-error">{t('fpLangRequired')}</div> : null}
       </fieldset>
       <fieldset className="field">
-        <legend>{t('fpOffer')}</legend>
+        <legend>{t('fpOffer')} *</legend>
         <div className="grid3">
-          {PLANS.map((p) => {
-            const k = (`discount${p[0]!.toUpperCase()}${p.slice(1)}`) as 'discountBasic' | 'discountStandard' | 'discountPremium';
+          {site.plans.map((p) => {
+            const k = dKey(p);
             return (
-              <Field key={p} label={`${t(PLAN_KEY[p])}, %`} htmlFor={id(k)}>
-                <input id={id(k)} type="number" min={0} max={100} inputMode="numeric" value={f[k]} onChange={set(k)} />
+              <Field key={p} label={`${t(PLAN_KEY[p])}, % *`} hint={t('upTo', { n: site.discountMax[p] })} htmlFor={id(k)} error={errs[k]}>
+                <input id={id(k)} type="number" min={1} max={100} inputMode="numeric" required value={f[k]} onChange={set(k)} />
               </Field>
             );
           })}
         </div>
       </fieldset>
+      {overOk && over.length ? (
+        <Notice tone="warn">{over.map((p) => t('fpOverMax', { plan: t(PLAN_KEY[p]), n: f[dKey(p)], max: site.discountMax[p] })).join(' ')}</Notice>
+      ) : null}
       <Field label={<>{t('fpMessage')} <span className="muted">({t('optional')})</span></>} htmlFor={id('message')}><textarea id={id('message')} rows={3} value={f.message} onChange={set('message')} /></Field>
       {error ? <Notice tone="bad">{error}</Notice> : null}
       <Button type="submit" kind="primary" busy={busy}>{t('fpSubmit')}</Button>

@@ -45,12 +45,12 @@ export function pageMeta(path: string, brand = DEFAULT_SITE.brand): Meta | null 
   const lang = l ?? 'en';
   if (!isPublic(base)) return null;
   const t = (k: Key, v?: Record<string, string | number>) => translate(lang, k, v);
-  const range = `${DEFAULT_SITE.discountRange.basic.split('–')[0]}–${DEFAULT_SITE.discountRange.premium.split('–')[1]}`;
+  const max = Math.max(...DEFAULT_SITE.plans.map((p) => DEFAULT_SITE.discountMax[p]));
   let title: string;
   let desc: string;
   if (base === '/') {
     title = t('metaHome', { brand });
-    desc = t('metaHomeD', { range, price: DEFAULT_SITE.prices.basic / 100 });
+    desc = t('metaHomeD', { max, price: DEFAULT_SITE.prices.basic / 100 });
   } else if (base.startsWith('/cities/')) {
     const city = DEFAULT_SITE.cities.find((c) => `/cities/${c.slug}` === base)!;
     title = `${t('cityTitle', { city: city.name })} · ${brand}`;

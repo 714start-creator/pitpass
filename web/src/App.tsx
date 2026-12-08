@@ -1,5 +1,5 @@
 // Layout and routes. Shared by the browser entry (main.tsx) and the build-time pre-renderer (ssr.tsx).
-import { lazy, Suspense, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, match, useApp, useLocation } from './lib/app';
 import { splitPath } from './lib/paths';
 import { LangSelect, Loading } from './lib/ui';
@@ -50,17 +50,34 @@ function Header() {
   const { path } = useLocation();
   const base = splitPath(path).base;
   const [open, setOpen] = useState(false);
+  const headRef = useRef<HTMLElement>(null);
+  // the mobile menu closes on a tap outside it, on Esc, and when the page changes (also with Back)
+  useEffect(() => setOpen(false), [path]);
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: PointerEvent) => {
+      if (headRef.current && !headRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [open]);
   const nav: [string, string][] = [
     ['/plans', t('navPlans')],
     ['/partners', t('navPartners')],
     ['/for-partners', t('navForPartners')],
     ['/help', t('navHelp')],
+    ['/faq', t('navFaq')],
   ];
   if (me?.partners.length) nav.push(['/partner', t('navPartnerPage')]);
   if (me?.isAdmin) nav.push(['/admin', t('navAdmin')]);
   const on = (to: string) => base === to || (to !== '/' && base.startsWith(to + '/'));
   return (
-    <header className="site-head">
+    <header className="site-head" ref={headRef}>
       <div className="head-inner">
         <Link to="/" className="brand" aria-label="Home"><Logo /></Link>
         <nav className={`nav ${open ? 'open' : ''}`} aria-label="Main">

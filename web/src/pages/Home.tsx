@@ -1,13 +1,13 @@
 import { Link, useApp } from '../lib/app';
 import { CatIcon, catKey } from '../lib/ui';
 import { MemberCard } from './Brand';
-import { PlanCards, SavingsCalc } from './Plans';
+import { PlanCards, useMaxDiscount } from './Plans';
 
 const FEATURED_CATS = ['repair', 'tires', 'detailing', 'tinting', 'towing', 'body', 'driving_school', 'insurance'];
 
 export function Home() {
   const { t, site } = useApp();
-  const range = `${site.discountRange.basic.split('–')[0]}–${site.discountRange.premium.split('–').pop()}`;
+  const max = useMaxDiscount();
   const s = site.stats;
   return (
     <div className="home">
@@ -15,15 +15,15 @@ export function Home() {
         <div className="hero-text">
           <div className="kicker">{t('heroKicker')}</div>
           <h1>{t('heroTitle')}</h1>
-          <p className="lead">{t('heroText', { range, price: site.prices.basic / 100 })}</p>
+          <p className="lead">{t('heroText', { max, price: site.prices.basic / 100 })}</p>
           <div className="actions">
             <Link to="/plans" className="btn primary big">{t('heroJoin')}</Link>
             <Link to="/partners" className="btn big">{t('heroPartners')}</Link>
           </div>
         </div>
         <div className="hero-art" aria-hidden="true">
-          <MemberCard plan="premium" name="Olena Kovalenko" memberNo="PP-482913" footer={<span className="mc-discount">−25%</span>} />
-          <MemberCard plan="standard" name="Mike Tremblay" memberNo="PP-730245" />
+          <MemberCard plan="standard" name="Olena Kovalenko" memberNo="PP-482913" footer={<span className="mc-discount">−20%</span>} />
+          <MemberCard plan="basic" name="Mike Tremblay" memberNo="PP-730245" />
         </div>
       </section>
 
@@ -36,7 +36,7 @@ export function Home() {
           </>
         ) : (
           <>
-            <div><strong>{range}%</strong><span>{t('discountBy')}</span></div>
+            <div><strong>{t('upTo', { n: max })}</strong><span>{t('discountBy')}</span></div>
             <div><strong>{site.cities.length}</strong><span>{t('statCities')}</span></div>
             <div><strong>4</strong><span>EN · UA · RU · FR</span></div>
           </>
@@ -76,8 +76,6 @@ export function Home() {
         <PlanCards compact />
         <p><Link to="/plans">{t('plansTitle')} →</Link></p>
       </section>
-
-      <SavingsCalc />
 
       <section className="band dark">
         <div>

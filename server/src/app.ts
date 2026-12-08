@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { dirname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { Config } from './config.js';
+import { termPrice, type Config } from './config.js';
 import type { Ctx } from './ctx.js';
 import type { Db } from './db/db.js';
 import { createFakeBilling, createStripeBilling, type Billing } from './providers/billing.js';
@@ -22,7 +22,7 @@ export interface AppOverrides {
 export function createContext(cfg: Config, db: Db, o: AppOverrides = {}): Ctx {
   const log = o.log ?? ((m: string, extra?: unknown) => (extra === undefined ? console.log(m) : console.error(m, extra)));
   const s = cfg.stripe;
-  const billing = o.billing ?? (s.secretKey ? createStripeBilling({ secretKey: s.secretKey, webhookSecret: s.webhookSecret, brand: cfg.brand, prices: cfg.prices, taxRateId: s.taxRateId }) : createFakeBilling(cfg.publicUrl));
+  const billing = o.billing ?? (s.secretKey ? createStripeBilling({ secretKey: s.secretKey, webhookSecret: s.webhookSecret, brand: cfg.brand, price: (plan, months) => termPrice(cfg, plan, months), taxRateId: s.taxRateId }) : createFakeBilling(cfg.publicUrl));
   const t = cfg.twilio;
   const sms = o.sms ?? (t.accountSid && t.authToken && t.verifyServiceSid
     ? createTwilioSms({ accountSid: t.accountSid, authToken: t.authToken, verifyServiceSid: t.verifyServiceSid, fromNumber: t.fromNumber })

@@ -1,10 +1,10 @@
 import { Link, navigate, useApp, useLocation } from '../lib/app';
 import { api } from '../lib/api';
 import { BackLink, CatIcon, catKey, ErrorBox, langKey, Loading, Notice, PageHead, PLAN_KEY, useData } from '../lib/ui';
-import { PLANS, type Partner } from '../lib/types';
+import { type Partner } from '../lib/types';
 
 export function PartnerCard({ p }: { p: Partner }) {
-  const { t, me } = useApp();
+  const { t, me, site } = useApp();
   const mine = me?.membership?.active ? me.membership.plan : null;
   return (
     <article className="partner-card">
@@ -15,8 +15,8 @@ export function PartnerCard({ p }: { p: Partner }) {
           <div className="muted small">{t(catKey(p.category))} · {p.city}</div>
         </div>
       </div>
-      <div className="pc-discounts" aria-label={t('discountBy')}>
-        {PLANS.map((pl) => (
+      <div className={`pc-discounts n${site.plans.length}`} aria-label={t('discountBy')}>
+        {site.plans.map((pl) => (
           <div key={pl} className={`pcd ${pl} ${mine === pl ? 'mine' : ''}`}>
             <span>{t(PLAN_KEY[pl])}</span>
             <strong>{p.discounts[pl] ? `−${p.discounts[pl]}%` : '—'}</strong>
@@ -86,7 +86,7 @@ export function PartnersPage() {
 }
 
 export function PartnerDetail({ slug }: { slug: string }) {
-  const { t, me } = useApp();
+  const { t, me, site } = useApp();
   const { data, error } = useData(() => api.get<Partner>(`/v1/partners/${encodeURIComponent(slug)}`), [slug]);
   if (error) return <div className="page"><BackLink to="/partners">{t('backToPartners')}</BackLink><Notice tone="warn">{t('partnerNotFound')}</Notice></div>;
   if (!data) return <Loading />;
@@ -103,8 +103,8 @@ export function PartnerDetail({ slug }: { slug: string }) {
       {p.demo ? <Notice tone="warn">{t('demoNote')}</Notice> : null}
       <section className="card">
         <h2 className="h3">{t('discountBy')}</h2>
-        <div className="pc-discounts big">
-          {PLANS.map((pl) => (
+        <div className={`pc-discounts big n${site.plans.length}`}>
+          {site.plans.map((pl) => (
             <div key={pl} className={`pcd ${pl} ${mine === pl ? 'mine' : ''}`}>
               <span>{t(PLAN_KEY[pl])}</span>
               <strong>{p.discounts[pl] ? `−${p.discounts[pl]}%` : '—'}</strong>
@@ -153,7 +153,7 @@ export function CityPage({ slug }: { slug: string }) {
       <PartnerList city={city.name} category={category} />
       <section className="band soft">
         <h2>{t('plansTitle')}</h2>
-        <p>{t('heroText', { range: `${site.discountRange.basic.split('–')[0]}–${site.discountRange.premium.split('–').pop()}`, price: site.prices.basic / 100 })}</p>
+        <p>{t('heroText', { max: Math.max(...site.plans.map((pl) => site.discountMax[pl])), price: site.prices.basic / 100 })}</p>
         <Link to="/plans" className="btn primary">{t('heroJoin')}</Link>
       </section>
     </div>

@@ -1,5 +1,5 @@
 export type Plan = 'basic' | 'standard' | 'premium';
-export const PLANS: Plan[] = ['basic', 'standard', 'premium'];
+export type Term = 1 | 3 | 6 | 12;
 
 export interface City {
   slug: string;
@@ -10,7 +10,14 @@ export interface City {
 export interface SiteConfig {
   brand: string;
   prices: Record<Plan, number>;
-  discountRange: Record<Plan, string>;
+  /** plans offered on the site (Premium hidden for now) */
+  plans: Plan[];
+  terms: Term[];
+  termDiscounts: Record<Term, number>;
+  /** total price per plan and term, in cents */
+  termPrices: Partial<Record<Plan, Record<Term, number>>>;
+  discountMax: Record<Plan, number>;
+  guestPlans: string[];
   categories: string[];
   cities: City[];
   helpKinds: string[];
@@ -27,7 +34,25 @@ export interface Membership {
   active: boolean;
   currentPeriodEnd: string | null;
   cancelAtPeriodEnd: boolean;
+  months: Term;
+  renewMonthly: boolean;
   since: string;
+}
+
+export interface Car {
+  make: string;
+  model: string;
+  year: number;
+  engine: string;
+  plate: string;
+  changeableFrom: string | null;
+}
+
+export interface GuestStatus {
+  allowedPlan: boolean;
+  available: boolean;
+  nextAvailableAt: string | null;
+  last: { code: string; guestName: string; guestPhone: string; partner: string; partnerSlug: string; createdAt: string; expiresAt: string; usedAt: string | null } | null;
 }
 
 export interface Me {
@@ -41,6 +66,10 @@ export interface Me {
   isAdmin: boolean;
   termsAccepted: boolean;
   membership: Membership | null;
+  car: Car | null;
+  /** what is still needed before checkout: name, email, city, terms, car */
+  missing: string[];
+  guest: GuestStatus | null;
   partners: { id: string; name: string; slug: string; status: string }[];
 }
 
@@ -61,5 +90,5 @@ export interface Partner {
 }
 
 export type VerifyResult =
-  | { valid: true; memberNo: string; name: string; via: 'qr' | 'number'; plan: Plan; discount: number; paidUntil: string | null }
+  | { valid: true; memberNo: string; name: string; via: 'qr' | 'number' | 'guest'; plan: Plan; discount: number; paidUntil: string | null; car: string | null; guest?: { name: string; code: string; expiresAt: string } }
   | { valid: false; reason: string; memberNo?: string; name?: string };

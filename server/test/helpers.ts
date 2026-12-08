@@ -88,7 +88,7 @@ export function client(base: string, token?: string) {
 }
 
 /** Signs in with the SMS code the local stand-in hands back. */
-export async function signIn(app: TestApp, phone: string, profile?: { name?: string; email?: string; acceptTerms?: true }) {
+export async function signIn(app: TestApp, phone: string, profile?: { name?: string; email?: string; city?: string; acceptTerms?: true }) {
   const anon = client(app.url);
   const s = await anon.post('/v1/auth/start', { phone });
   if (s.status !== 200) throw new Error(`start: ${JSON.stringify(s.body)}`);
@@ -103,9 +103,11 @@ export async function signIn(app: TestApp, phone: string, profile?: { name?: str
 }
 
 /** A member with an active plan, through the simulated checkout. */
-export async function member(app: TestApp, phone: string, plan: 'basic' | 'standard' | 'premium', name = 'Olena Kovalenko') {
-  const s = await signIn(app, phone, { name, email: `${phone.slice(-4)}@example.com`, acceptTerms: true });
-  const c = await s.api.post('/v1/membership/checkout', { plan, lang: 'uk' });
+export async function member(app: TestApp, phone: string, plan: 'basic' | 'standard' | 'premium', name = 'Olena Kovalenko', months: 1 | 3 | 6 | 12 = 1, renewMonthly = false) {
+  const s = await signIn(app, phone, { name, email: `${phone.slice(-4)}@example.com`, city: 'Edmonton', acceptTerms: true } as any);
+  const car = await s.api.patch('/v1/me/car', { make: 'Toyota', model: 'RAV4', year: 2018, engine: '2.5L', plate: `t${phone.slice(-4)}` });
+  if (car.status !== 200) throw new Error(`car: ${JSON.stringify(car.body)}`);
+  const c = await s.api.post('/v1/membership/checkout', { plan, months, renewMonthly, lang: 'uk' });
   if (c.status !== 200) throw new Error(`checkout: ${JSON.stringify(c.body)}`);
   const id = new URL(c.body.url).searchParams.get('session')!;
   const done = await s.api.post(`/v1/membership/test-checkout/${id}`);

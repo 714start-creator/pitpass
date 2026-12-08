@@ -1,6 +1,6 @@
 // Memberships: checkout, plan changes, cancelling, the Stripe webhook, and the rotating code on the member card.
 import { createHmac } from 'node:crypto';
-import { PLANS, type Plan } from '../config.js';
+import { PLANS, termPrice, type Plan, type Term } from '../config.js';
 import type { Ctx } from '../ctx.js';
 import { maybeOne, one } from '../db/db.js';
 import { safeEqual } from '../lib/crypto.js';
@@ -16,6 +16,9 @@ export interface MembershipRow {
   stripe_subscription_id: string | null;
   current_period_end: string | null;
   cancel_at_period_end: boolean;
+  months: Term;
+  renew_monthly: boolean;
+  stripe_schedule_id: string | null;
   started_at: string;
   updated_at: string;
 }
@@ -37,6 +40,8 @@ export function membershipDto(m: MembershipRow, now: Date) {
     active: isActive(m, now),
     currentPeriodEnd: m.current_period_end,
     cancelAtPeriodEnd: m.cancel_at_period_end,
+    months: m.months,
+    renewMonthly: m.renew_monthly,
     since: m.started_at,
   };
 }
@@ -54,11 +59,23 @@ async function customerFor(ctx: Ctx, u: UserRow): Promise<string> {
   return id;
 }
 
+/** What is still missing before a person can pay: shown in the account, checked again at checkout. */
+export async function missingForCheckout(ctx: Ctx, u: UserRow): Promise<string[]> {
+  const missing: string[] = [];
+  if (!u.name) missing.push('name');
+  if (!u.email) missing.push('email');
+  if (!u.city) missing.push('city');
+  if (!u.terms_accepted_at) missing.push('terms');
+  if (!(await maybeOne(ctx.db, 'SELECT 1 FROM member_cars WHERE user_id = $1', [u.id]))) missing.push('car');
+  return missing;
+}
+
 /** Starts a subscription: returns the checkout page to send the person to. */
-export async function startCheckout(ctx: Ctx, userId: string, plan: Plan, lang: string) {
+export async function startCheckout(ctx: Ctx, userId: string, plan: Plan, months: Term, renewMonthly: boolean, lang: string) {
+  if (!ctx.cfg.visiblePlans.includes(plan)) throw bad('plan_unavailable', 'This plan is not offered');
   const u = await userRow(ctx, userId);
-  if (!u.name) throw bad('profile_incomplete', 'Add your name first');
-  if (!u.terms_accepted_at) throw bad('terms_not_accepted', 'Accept the membership terms first');
+  const missing = await missingForCheckout(ctx, u);
+  if (missing.length) throw new HttpError(400, 'profile_incomplete', 'Fill in your details first', missing);
   const m = await maybeOne<MembershipRow>(ctx.db, 'SELECT * FROM memberships WHERE user_id = $1', [userId]);
   if (isActive(m, ctx.now())) throw conflict('already_member', 'You already have a membership: change the plan in your account');
   const customerId = await customerFor(ctx, u);
@@ -66,6 +83,8 @@ export async function startCheckout(ctx: Ctx, userId: string, plan: Plan, lang: 
     customerId,
     userId,
     plan,
+    months,
+    renewMonthly: months > 1 && renewMonthly,
     lang,
     successUrl: `${ctx.cfg.publicUrl}/account?welcome=1`,
     cancelUrl: `${ctx.cfg.publicUrl}/plans?cancelled=1`,
@@ -88,14 +107,28 @@ export async function applySubscription(ctx: Ctx, sub: Sub): Promise<string | nu
   const before = await maybeOne<MembershipRow>(ctx.db, 'SELECT * FROM memberships WHERE user_id = $1', [userId]);
   // an old, cancelled subscription must not overwrite a newer live one
   if (before?.stripe_subscription_id && before.stripe_subscription_id !== sub.id && isActive(before, ctx.now()) && !LIVE.has(sub.status)) return userId;
-  await ctx.db.query(
-    `INSERT INTO memberships(user_id, plan, status, stripe_subscription_id, current_period_end, cancel_at_period_end)
-     VALUES ($1, $2, $3, $4, $5, $6)
+  const row = await one<MembershipRow>(
+    ctx.db,
+    `INSERT INTO memberships(user_id, plan, status, stripe_subscription_id, current_period_end, cancel_at_period_end, months, renew_monthly)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
      ON CONFLICT (user_id) DO UPDATE SET plan = EXCLUDED.plan, status = EXCLUDED.status, stripe_subscription_id = EXCLUDED.stripe_subscription_id,
-       current_period_end = EXCLUDED.current_period_end, cancel_at_period_end = EXCLUDED.cancel_at_period_end, updated_at = now(),
-       started_at = CASE WHEN memberships.status IN ('active', 'trialing', 'past_due') THEN memberships.started_at ELSE now() END`,
-    [userId, sub.plan, sub.status, sub.id, sub.currentPeriodEnd, sub.cancelAtPeriodEnd],
+       current_period_end = EXCLUDED.current_period_end, cancel_at_period_end = EXCLUDED.cancel_at_period_end, months = EXCLUDED.months, updated_at = now(),
+       -- a new subscription brings the renewal choice made at its checkout; the same one keeps what the member set since
+       renew_monthly = CASE WHEN memberships.stripe_subscription_id IS DISTINCT FROM EXCLUDED.stripe_subscription_id THEN EXCLUDED.renew_monthly ELSE memberships.renew_monthly END,
+       stripe_schedule_id = CASE WHEN memberships.stripe_subscription_id IS DISTINCT FROM EXCLUDED.stripe_subscription_id OR EXCLUDED.months = 1 THEN NULL ELSE memberships.stripe_schedule_id END,
+       started_at = CASE WHEN memberships.status IN ('active', 'trialing', 'past_due') THEN memberships.started_at ELSE now() END
+     RETURNING *`,
+    [userId, sub.plan, sub.status, sub.id, sub.currentPeriodEnd, sub.cancelAtPeriodEnd, sub.months, Boolean(sub.renewMonthly) && sub.months > 1],
   );
+  // "continue monthly after the prepaid term": set up once Stripe has the subscription
+  if (row.renew_monthly && row.months > 1 && !row.stripe_schedule_id && LIVE.has(row.status) && !row.cancel_at_period_end) {
+    try {
+      const sched = await ctx.billing.setRenewMonthly(sub.id, null, true, row.plan);
+      await ctx.db.query('UPDATE memberships SET stripe_schedule_id = $2 WHERE user_id = $1', [userId, sched]);
+    } catch (e) {
+      ctx.log(`renewal schedule for ${sub.id} failed`, e);
+    }
+  }
   const wasActive = isActive(before, ctx.now());
   const nowActive = LIVE.has(sub.status);
   if (!wasActive && nowActive) await mailUser(ctx, userId, 'welcome', { plan: sub.plan }).catch((e) => ctx.log('welcome email failed', e));
@@ -118,7 +151,7 @@ export async function testCheckoutInfo(ctx: Ctx, sessionId: string, userId: stri
   if (ctx.billing.kind !== 'fake') throw notFound();
   const p = (ctx.billing as import('../providers/billing.js').FakeBilling).pending.get(sessionId);
   if (!p || p.userId !== userId) throw notFound('This checkout has expired');
-  return { plan: p.plan, amountCents: ctx.cfg.prices[p.plan] };
+  return { plan: p.plan, months: p.months, renewMonthly: p.renewMonthly, amountCents: termPrice(ctx.cfg, p.plan, p.months) };
 }
 
 async function liveMembership(ctx: Ctx, userId: string) {
@@ -128,14 +161,32 @@ async function liveMembership(ctx: Ctx, userId: string) {
 }
 
 export async function changePlan(ctx: Ctx, userId: string, plan: Plan) {
+  if (!ctx.cfg.visiblePlans.includes(plan)) throw bad('plan_unavailable', 'This plan is not offered');
   const m = await liveMembership(ctx, userId);
   if (m.plan === plan && !m.cancel_at_period_end) return { ok: true };
-  await applySubscription(ctx, { ...(await ctx.billing.changePlan(m.stripe_subscription_id, plan)), userId });
+  // Stripe refuses to change a subscription while a schedule holds it: let go, change, set it up again
+  if (m.stripe_schedule_id) await ctx.billing.setRenewMonthly(m.stripe_subscription_id, m.stripe_schedule_id, false, m.plan);
+  await ctx.db.query('UPDATE memberships SET stripe_schedule_id = NULL WHERE user_id = $1', [userId]);
+  await applySubscription(ctx, { ...(await ctx.billing.changePlan(m.stripe_subscription_id, plan, m.months)), userId });
+  return { ok: true };
+}
+
+/** After a prepaid term: renew the same term, or continue month to month. */
+export async function setRenewal(ctx: Ctx, userId: string, monthly: boolean) {
+  const m = await liveMembership(ctx, userId);
+  if (m.months === 1) throw bad('monthly_already', 'You already pay month to month');
+  const sched = await ctx.billing.setRenewMonthly(m.stripe_subscription_id, m.stripe_schedule_id, monthly, m.plan);
+  await ctx.db.query('UPDATE memberships SET renew_monthly = $2, stripe_schedule_id = $3, updated_at = now() WHERE user_id = $1', [userId, monthly, sched]);
   return { ok: true };
 }
 
 export async function cancelMembership(ctx: Ctx, userId: string, cancel: boolean) {
   const m = await liveMembership(ctx, userId);
+  // a schedule would renew the subscription monthly: drop it while cancelled; applySubscription sets it up again on resume
+  if (cancel && m.stripe_schedule_id) {
+    await ctx.billing.setRenewMonthly(m.stripe_subscription_id, m.stripe_schedule_id, false, m.plan);
+    await ctx.db.query('UPDATE memberships SET stripe_schedule_id = NULL WHERE user_id = $1', [userId]);
+  }
   await applySubscription(ctx, { ...(await ctx.billing.setCancelAtPeriodEnd(m.stripe_subscription_id, cancel)), userId });
   return { ok: true };
 }

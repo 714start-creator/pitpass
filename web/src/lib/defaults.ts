@@ -3,8 +3,16 @@ import type { SiteConfig } from './types';
 
 export const DEFAULT_SITE: SiteConfig = {
   brand: typeof __BRAND__ === 'string' ? __BRAND__ : 'PitPass',
-  prices: { basic: 1500, standard: 3000, premium: 6000 },
-  discountRange: { basic: '10–15', standard: '15–25', premium: '25–40' },
+  prices: { basic: 1200, standard: 1800, premium: 6000 },
+  plans: ['basic', 'standard'],
+  terms: [1, 3, 6, 12],
+  termDiscounts: { 1: 0, 3: 5, 6: 7, 12: 10 },
+  termPrices: {
+    basic: { 1: 1200, 3: 3420, 6: 6696, 12: 12960 },
+    standard: { 1: 1800, 3: 5130, 6: 10044, 12: 19440 },
+  },
+  discountMax: { basic: 10, standard: 20, premium: 40 },
+  guestPlans: ['standard', 'premium'],
   categories: ['repair', 'tires', 'body', 'detailing', 'tinting', 'towing', 'driving_school', 'insurance', 'car_buying', 'parts', 'electrical', 'upholstery', 'other'],
   cities: [
     { slug: 'edmonton', name: 'Edmonton', province: 'AB' },

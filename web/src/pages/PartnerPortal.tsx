@@ -1,15 +1,15 @@
 // The partner's own page: check a member card (QR via the phone camera, or the member number), record the visit, see visits.
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useApp } from '../lib/app';
-import { api } from '../lib/api';
+import { api, fieldErrors } from '../lib/api';
 import { errorText, type Key } from '../lib/i18n';
-import { PLANS, type Partner, type VerifyResult } from '../lib/types';
-import { Button, dateText, dateTimeText, ErrorBox, Field, Loading, money, Notice, PageHead, PlanBadge, PLAN_KEY, RequireAuth, useData } from '../lib/ui';
+import { type Partner, type VerifyResult } from '../lib/types';
+import { Button, catKey, langKey, dateText, dateTimeText, ErrorBox, Field, Loading, money, Notice, PageHead, PlanBadge, PLAN_KEY, RequireAuth, useData } from '../lib/ui';
 
 interface Overview {
-  partner: Partner & { status: string };
+  partner: Partner & { status: string; email: string | null; pendingDiscounts: Partial<Record<'basic' | 'standard' | 'premium', number>> | null };
   stats: { month: number; total: number; members: number };
-  visits: { id: string; at: string; plan: string; discount: number; amountCents: number | null; savedCents: number | null; paidCents: number | null; note: string | null; memberNo: string; name: string }[];
+  visits: { id: string; at: string; plan: string; discount: number; amountCents: number | null; savedCents: number | null; paidCents: number | null; note: string | null; memberNo: string; name: string; guest: string | null }[];
 }
 
 const PICK_KEY = 'pp.partner';
@@ -52,7 +52,7 @@ export function PartnerPortal() {
 }
 
 function PortalInner() {
-  const { t } = useApp();
+  const { t, site } = useApp();
   const pick = usePartnerPick();
   const [n, setN] = useState(0);
   const { data, error, reload } = useData(() => (pick.id ? api.get<Overview>(`/v1/partner/${pick.id}`) : Promise.resolve(null)), [pick.id, n]);
@@ -80,11 +80,16 @@ function PortalInner() {
             <section className="card">
               <h2 className="h3">{t('ppYourDiscounts')}</h2>
               <div className="pc-discounts">
-                {PLANS.map((pl) => <div key={pl} className={`pcd ${pl}`}><span>{t(PLAN_KEY[pl])}</span><strong>−{p.discounts[pl]}%</strong></div>)}
+                {site.plans.map((pl) => <div key={pl} className={`pcd ${pl}`}><span>{t(PLAN_KEY[pl])}</span><strong>−{p.discounts[pl]}%</strong></div>)}
               </div>
               {p.terms ? <p className="small">{p.terms}</p> : null}
-              <p className="small muted">{t('ppChangeDiscounts')} <Link to="/contact">{t('navContact')}</Link></p>
+              {p.pendingDiscounts ? (
+                <Notice tone="warn">
+                  {t('ppPendingCut', { list: site.plans.filter((pl) => p.pendingDiscounts![pl] !== undefined).map((pl) => `${t(PLAN_KEY[pl])} ${p.discounts[pl]}% → ${p.pendingDiscounts![pl]}%`).join(', ') })}
+                </Notice>
+              ) : null}
             </section>
+            <EditDetails partnerId={pick.id} p={p} onSaved={() => setN((x) => x + 1)} />
           </div>
         </div>
       )}
@@ -108,7 +113,11 @@ function VisitList({ visits }: { visits: Overview['visits'] }) {
               {visits.map((v) => (
                 <tr key={v.id}>
                   <td>{dateTimeText(v.at, lang)}</td>
-                  <td><span className="mono">{v.memberNo}</span> {v.name}<div className="small muted">{t(PLAN_KEY[v.plan as 'basic'])}</div></td>
+                  <td>
+                    {v.guest ? <><strong>{v.guest}</strong> <span className="tag">{t('ppGuestName')}</span><div className="small muted">{t('ppGuestFrom', { member: `${v.name} ${v.memberNo}` })}</div></>
+                      : <><span className="mono">{v.memberNo}</span> {v.name}</>}
+                    <div className="small muted">{t(PLAN_KEY[v.plan as 'basic'])}</div>
+                  </td>
                   <td>{v.note ?? '—'}</td>
                   <td className="num">{money(v.amountCents, lang)}</td>
                   <td className="num">−{v.discount}%{v.savedCents ? <div className="small muted">−{money(v.savedCents, lang)}</div> : null}</td>
@@ -159,13 +168,13 @@ function CheckCard({ partnerId, onRecorded, code }: { partnerId: string; onRecor
       {!code ? <p className="small muted">{t('ppScanHint')}</p> : null}
       <form className="row gap end" onSubmit={submit}>
         <Field label={t('ppNumber')} htmlFor="pp-no">
-          <input id="pp-no" value={no} onChange={(e) => setNo(e.target.value.toUpperCase())} placeholder="PP-123456" autoComplete="off" className="mono" />
+          <input id="pp-no" value={no} onChange={(e) => setNo(e.target.value.toUpperCase())} placeholder="PP-123456 / G-123456" autoComplete="off" className="mono" />
         </Field>
         <Button type="submit" busy={busy && !code} disabled={no.replace(/\D/g, '').length < 6}>{t('ppCheck')}</Button>
       </form>
       {busy && code ? <Loading /> : null}
       {error ? <ErrorBox error={error} /> : null}
-      {result ? <Result r={result} partnerId={partnerId} input={result.valid && result.via === 'qr' && code ? { code } : { memberNo: result.memberNo ?? no }} onRecorded={onRecorded} key={JSON.stringify(result)} /> : null}
+      {result ? <Result r={result} partnerId={partnerId} input={result.valid && result.via === 'guest' && result.guest ? { memberNo: result.guest.code } : result.valid && result.via === 'qr' && code ? { code } : { memberNo: result.memberNo ?? no }} onRecorded={onRecorded} key={JSON.stringify(result)} /> : null}
     </section>
   );
 }
@@ -212,15 +221,24 @@ function Result({ r, partnerId, input, onRecorded }: { r: VerifyResult; partnerI
     <div className="verdict ok" role="status">
       <strong className="verdict-big">✓ {t('ppValid', { discount: r.discount })}</strong>
       <dl className="kv">
-        <dt>{t('ppMember')}</dt><dd>{r.name} · <span className="mono">{r.memberNo}</span></dd>
+        {r.guest ? (
+          <>
+            <dt>{t('ppGuestName')}</dt><dd>{r.guest.name} · <span className="mono">{r.guest.code}</span></dd>
+            <dt>{t('ppMember')}</dt><dd className="small">{t('ppGuestFrom', { member: `${r.name} ${r.memberNo}` })}</dd>
+          </>
+        ) : (
+          <><dt>{t('ppMember')}</dt><dd>{r.name} · <span className="mono">{r.memberNo}</span></dd></>
+        )}
         <dt>{t('ppPlan')}</dt><dd><PlanBadge plan={r.plan} /></dd>
+        {r.car ? <><dt>{t('ppCar')}</dt><dd className="car-line">{r.car}</dd></> : null}
       </dl>
+      {r.car ? <p className="small"><strong>{t('ppCarCheck')}</strong></p> : null}
       <p className="small">{t('cardPaidUntil', { date: dateText(r.paidUntil, lang) })}</p>
       <p className="small muted">{t('ppCompareId')}</p>
       {done ? <Notice tone="ok">{done}</Notice> : (
         <form className="form" onSubmit={record}>
           <div className="grid2">
-            <Field label={`${t('ppAmount')} *`} htmlFor="pp-amount"><input id="pp-amount" inputMode="decimal" required value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.,]/g, ''))} placeholder="400" /></Field>
+            <Field label={`${t('ppAmount')} *`} htmlFor="pp-amount"><input id="pp-amount" inputMode="decimal" required value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.,]/g, ''))} placeholder="150" /></Field>
             <Field label={`${t('ppNote')} *`} htmlFor="pp-note"><input id="pp-note" required value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder={t('ppNotePh')} /></Field>
           </div>
           {amountOk ? (
@@ -264,5 +282,104 @@ export function VerifyLanding({ code }: { code: string }) {
       <CheckCard partnerId={pick.id} code={code} />
       <Link to="/partner">{t('navPartnerPage')} →</Link>
     </div>
+  );
+}
+
+/** The partner edits their own card: raising a discount applies at once, lowering it waits for an admin. */
+function EditDetails({ partnerId, p, onSaved }: { partnerId: string; p: Overview['partner']; onSaved: () => void }) {
+  const { t, lang, site } = useApp();
+  const [open, setOpen] = useState(false);
+  const init = () => ({
+    name: p.name, category: p.category, city: p.city, address: p.address ?? '', phone: p.phone ?? '', email: p.email ?? '', website: p.website ?? '',
+    description: p.description ?? '', terms: p.terms ?? '', basic: String(p.discounts.basic), standard: String(p.discounts.standard),
+  });
+  const [f, setF] = useState(init);
+  const [langs, setLangs] = useState<string[]>(p.languages);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [errs, setErrs] = useState<Record<string, string>>({});
+  const [done, setDone] = useState<string | null>(null);
+  const set = (k: keyof ReturnType<typeof init>) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    setErrs({});
+    try {
+      const body = {
+        name: f.name, category: f.category, city: f.city, address: f.address, phone: f.phone, email: f.email, website: f.website, description: f.description, terms: f.terms,
+        languages: langs, discountBasic: Number(f.basic), discountStandard: Number(f.standard),
+      };
+      const r = await api.patch<{ changes: { status: string }[] }>(`/v1/partner/${partnerId}`, body);
+      setDone(r.changes.some((c) => c.status === 'pending') ? t('ppEditPending') : t('ppEditSaved'));
+      setOpen(false);
+      onSaved();
+    } catch (err) {
+      setErrs(fieldErrors(err));
+      setError(errorText(lang, err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="card">
+      <div className="row between wrap gap">
+        <h2 className="h3">{t('ppEditTitle')}</h2>
+        {!open ? <Button small onClick={() => { setF(init()); setLangs(p.languages); setDone(null); setOpen(true); }}>{t('ppEdit')}</Button> : null}
+      </div>
+      {done ? <Notice tone="ok">{done}</Notice> : null}
+      {!open ? (
+        <div className="small">
+          <p>{p.address ?? '—'} · {p.phone ?? '—'}</p>
+          {p.description ? <p className="muted">{p.description}</p> : null}
+        </div>
+      ) : (
+        <form className="form" onSubmit={save} noValidate>
+          <div className="grid2">
+            <Field label={t('fpBusiness')} htmlFor="pe-name" error={errs.name}><input id="pe-name" value={f.name} onChange={set('name')} /></Field>
+            <Field label={t('fpCategory')} htmlFor="pe-cat">
+              <select id="pe-cat" value={f.category} onChange={set('category')}>{site.categories.map((c) => <option key={c} value={c}>{t(catKey(c))}</option>)}</select>
+            </Field>
+            <Field label={t('fpCity')} htmlFor="pe-city" error={errs.city}>
+              <input id="pe-city" list="pe-cities" value={f.city} onChange={set('city')} />
+              <datalist id="pe-cities">{site.cities.map((c) => <option key={c.slug} value={c.name} />)}</datalist>
+            </Field>
+            <Field label={t('fpAddress')} htmlFor="pe-addr"><input id="pe-addr" value={f.address} onChange={set('address')} /></Field>
+            <Field label={t('fpPhone')} htmlFor="pe-phone"><input id="pe-phone" type="tel" value={f.phone} onChange={set('phone')} /></Field>
+            <Field label={t('ppEmail')} htmlFor="pe-email" error={errs.email}><input id="pe-email" type="email" value={f.email} onChange={set('email')} /></Field>
+            <Field label={t('fpWebsite')} htmlFor="pe-web"><input id="pe-web" value={f.website} onChange={set('website')} /></Field>
+          </div>
+          <Field label={t('fpDescription')} hint={t('fpDescriptionHint')} htmlFor="pe-desc" error={errs.description}><textarea id="pe-desc" rows={3} value={f.description} onChange={set('description')} /></Field>
+          <fieldset className="field">
+            <legend>{t('fpLanguages')}</legend>
+            <div className="chips">
+              {['en', 'uk', 'ru', 'fr'].map((l) => (
+                <label key={l} className={`chip ${langs.includes(l) ? 'on' : ''}`}>
+                  <input type="checkbox" checked={langs.includes(l)} onChange={(e) => setLangs(e.target.checked ? [...langs, l] : langs.filter((x) => x !== l))} />
+                  {t(langKey(l))}
+                </label>
+              ))}
+            </div>
+            {errs.languages ? <div className="field-error">{t('fpLangRequired')}</div> : null}
+          </fieldset>
+          <fieldset className="field">
+            <legend>{t('ppYourDiscounts')}</legend>
+            <div className="grid2">
+              <Field label={`${t('planBasic')}, %`} htmlFor="pe-basic" error={errs.discountBasic}><input id="pe-basic" type="number" min={1} max={100} inputMode="numeric" value={f.basic} onChange={set('basic')} /></Field>
+              <Field label={`${t('planStandard')}, %`} htmlFor="pe-std" error={errs.discountStandard}><input id="pe-std" type="number" min={1} max={100} inputMode="numeric" value={f.standard} onChange={set('standard')} /></Field>
+            </div>
+            <p className="small muted">{t('ppCutNote')}</p>
+          </fieldset>
+          <Field label={t('conditions')} htmlFor="pe-terms"><input id="pe-terms" value={f.terms} onChange={set('terms')} /></Field>
+          {error ? <Notice tone="bad">{error}</Notice> : null}
+          <div className="row gap">
+            <Button type="submit" kind="primary" busy={busy}>{t('ppEditSave')}</Button>
+            <Button kind="ghost" onClick={() => setOpen(false)}>{t('cancel')}</Button>
+          </div>
+        </form>
+      )}
+    </section>
   );
 }

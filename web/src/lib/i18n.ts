@@ -33,6 +33,11 @@ export function list<K extends keyof Dict>(lang: Lang, key: K): Dict[K] {
 
 const ERR: Record<Lang, Record<string, string>> = {
   en: {
+    plan_unavailable: 'This plan is not offered.',
+    car_change_too_soon: 'You can change your car once every 6 months. Write to us if it is urgent.',
+    guest_not_in_plan: 'Guest visits come with the Standard plan.',
+    guest_used: 'You have already given a guest visit this month.',
+    guest_is_member: 'The guest must be someone else.',
     network: 'No connection to the server. Check your internet and try again.',
     invalid_phone: 'Enter a 10-digit Canadian or US number.',
     invalid_code: 'The code is wrong or has expired.',
@@ -53,6 +58,11 @@ const ERR: Record<Lang, Record<string, string>> = {
     internal_error: 'Something went wrong on our side. Try again in a few minutes.',
   },
   uk: {
+    plan_unavailable: 'Цей тариф недоступний.',
+    car_change_too_soon: 'Змінити машину можна раз на 6 місяців. Якщо терміново — напишіть нам.',
+    guest_not_in_plan: 'Гостьові візити доступні на тарифі Стандарт.',
+    guest_used: 'Цього місяця ви вже передали гостьовий візит.',
+    guest_is_member: 'Гостем має бути інша людина.',
     network: 'Немає зв’язку із сервером. Перевірте інтернет і спробуйте ще раз.',
     invalid_phone: 'Введіть 10-значний номер Канади або США.',
     invalid_code: 'Код неправильний або застарів.',
@@ -73,6 +83,11 @@ const ERR: Record<Lang, Record<string, string>> = {
     internal_error: 'Щось пішло не так на нашому боці. Спробуйте за кілька хвилин.',
   },
   ru: {
+    plan_unavailable: 'Этот тариф недоступен.',
+    car_change_too_soon: 'Сменить машину можно раз в 6 месяцев. Если срочно — напишите нам.',
+    guest_not_in_plan: 'Гостевые визиты доступны на тарифе Стандарт.',
+    guest_used: 'В этом месяце вы уже передали гостевой визит.',
+    guest_is_member: 'Гостем должен быть другой человек.',
     network: 'Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.',
     invalid_phone: 'Введите 10-значный номер Канады или США.',
     invalid_code: 'Код неверный или устарел.',
@@ -93,6 +108,11 @@ const ERR: Record<Lang, Record<string, string>> = {
     internal_error: 'Что-то пошло не так на нашей стороне. Попробуйте через несколько минут.',
   },
   fr: {
+    plan_unavailable: 'Ce forfait n’est pas offert.',
+    car_change_too_soon: 'Vous pouvez changer d’auto une fois tous les 6 mois. Écrivez-nous si c’est urgent.',
+    guest_not_in_plan: 'Les visites invitées viennent avec le forfait Standard.',
+    guest_used: 'Vous avez déjà offert une visite invitée ce mois-ci.',
+    guest_is_member: 'L’invité doit être une autre personne.',
     network: 'Pas de connexion au serveur. Vérifiez Internet et réessayez.',
     invalid_phone: 'Entrez un numéro canadien ou américain à 10 chiffres.',
     invalid_code: 'Le code est erroné ou expiré.',

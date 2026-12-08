@@ -7,7 +7,9 @@ import { CATEGORIES, CITIES, LANG_CODES, slugify } from '../data.js';
 import { bad, forbidden, HttpError, notFound } from '../lib/errors.js';
 import { isActive, readCardCode, type MembershipRow } from './membership.js';
 import { mailUser, notifyTeam } from './notify.js';
-import { normalizePhone, type UserRow } from './users.js';
+import { carLine, normalizePhone, type CarRow, type UserRow } from './users.js';
+import { findGuestPass, isGuestCode } from './guests.js';
+import { editPartner, type SelfEdit } from './partner-edits.js';
 
 export interface PartnerRow {
   id: string;
@@ -30,6 +32,7 @@ export interface PartnerRow {
   contact_phone: string | null;
   message: string | null;
   is_demo: boolean;
+  pending_discounts: Partial<Record<Plan, number>> | null;
   created_at: string;
   approved_at: string | null;
 }
@@ -54,7 +57,7 @@ export function publicPartner(p: PartnerRow) {
   };
 }
 
-const adminPartner = (p: PartnerRow) => ({ ...publicPartner(p), email: p.email, status: p.status, contactName: p.contact_name, contactPhone: p.contact_phone, message: p.message, createdAt: p.created_at, approvedAt: p.approved_at });
+const adminPartner = (p: PartnerRow) => ({ ...publicPartner(p), email: p.email, status: p.status, pendingDiscounts: p.pending_discounts, contactName: p.contact_name, contactPhone: p.contact_phone, message: p.message, createdAt: p.created_at, approvedAt: p.approved_at });
 
 export async function listPartners(ctx: Ctx, f: { city?: string | null; category?: string | null }) {
   const rows = await ctx.db.query<PartnerRow>(
@@ -82,6 +85,8 @@ export async function catalogStats(ctx: Ctx) {
 }
 
 const discount = z.coerce.number().int().min(0).max(100);
+/** a partner's discount for a plan: 1% at least */
+const offer = z.coerce.number().int().min(1).max(100);
 const optText = (max: number) => z.string().trim().max(max).optional().transform((s) => (s ? s : undefined));
 
 export const applySchema = z.object({
@@ -93,12 +98,13 @@ export const applySchema = z.object({
   email: z.string().trim().email().max(120),
   website: optText(200),
   contactName: z.string().trim().min(2).max(80),
-  description: optText(1000),
-  languages: z.array(z.enum(LANG_CODES)).max(4).default([]),
-  // what the business is ready to offer; the final numbers are agreed in person
-  discountBasic: discount.optional(),
-  discountStandard: discount.optional(),
-  discountPremium: discount.optional(),
+  description: z.string().trim().min(30).max(1000),
+  languages: z.array(z.enum(LANG_CODES)).min(1).max(4),
+  // what the business is ready to offer for each plan (at least 1%); the final numbers are agreed in person
+  discountBasic: offer,
+  discountStandard: offer,
+  // Premium is hidden for now: it takes the Standard value unless given
+  discountPremium: offer.optional(),
   message: optText(1500),
 });
 
@@ -121,8 +127,8 @@ export async function applyAsPartner(ctx: Ctx, a: z.infer<typeof applySchema>) {
     `INSERT INTO partners(slug, name, category, city, address, phone, email, website, description, languages,
        discount_basic, discount_standard, discount_premium, contact_name, contact_phone, message, status)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $6, $15, 'pending') RETURNING *`,
-    [await uniqueSlug(ctx.db, a.name, a.city), a.name, a.category, a.city, a.address ?? null, phone, a.email.toLowerCase(), a.website ?? null, a.description ?? null, a.languages,
-      a.discountBasic ?? 0, a.discountStandard ?? 0, a.discountPremium ?? 0, a.contactName, a.message ?? null],
+    [await uniqueSlug(ctx.db, a.name, a.city), a.name, a.category, a.city, a.address ?? null, phone, a.email.toLowerCase(), a.website ?? null, a.description, a.languages,
+      a.discountBasic, a.discountStandard, a.discountPremium ?? a.discountStandard, a.contactName, a.message ?? null],
   );
   await notifyTeam(
     ctx,
@@ -160,26 +166,60 @@ const shortName = (n: string | null) => {
   return last ? `${first} ${last[0]!.toUpperCase()}.` : first!;
 };
 
-/** The partner checks a card: by the QR code (short-lived) or by the member number typed in. */
-export async function verifyMember(ctx: Ctx, userId: string, partnerId: string, input: { code?: string; memberNo?: string }) {
+async function carOf(ctx: Ctx, userId: string) {
+  const c = await maybeOne<CarRow>(ctx.db, 'SELECT * FROM member_cars WHERE user_id = $1', [userId]);
+  return c ? carLine(c) : null;
+}
+
+type Verdict =
+  | { valid: false; reason: string; memberNo?: string; name?: string; via?: 'qr' | 'number' | 'guest' }
+  | { valid: true; memberNo: string; name: string; via: 'qr' | 'number' | 'guest'; plan: Plan; discount: number; paidUntil: string | null; car: string | null;
+      guest?: { name: string; code: string; expiresAt: string }; userId: string; guestPassId?: string };
+
+/** The partner checks a card: by the QR code (short-lived), the member number typed in, or a guest code (G-123456). */
+async function check(ctx: Ctx, userId: string, partnerId: string, input: { code?: string; memberNo?: string }): Promise<{ p: PartnerRow; v: Verdict }> {
   const p = await staffPartner(ctx, userId, partnerId);
   let memberNo = input.memberNo;
-  let via: 'qr' | 'number' = 'number';
+  let via: 'qr' | 'number' | 'guest' = 'number';
+  let guest: { name: string; code: string; expiresAt: string; id: string } | undefined;
   if (input.code) {
     const r = readCardCode(ctx, input.code);
-    if (!r) return { valid: false as const, reason: 'invalid_code' };
-    if ('expired' in r) return { valid: false as const, reason: 'code_expired' };
+    if (!r) return { p, v: { valid: false, reason: 'invalid_code' } };
+    if ('expired' in r) return { p, v: { valid: false, reason: 'code_expired' } };
     memberNo = r.memberNo;
     via = 'qr';
+  } else if (memberNo && isGuestCode(memberNo)) {
+    const g = await findGuestPass(ctx, partnerId, memberNo);
+    if ('error' in g) return { p, v: { valid: false, reason: g.error!, via: 'guest' } };
+    const owner = await one<{ member_no: string }>(ctx.db, 'SELECT member_no FROM users WHERE id = $1', [g.pass.user_id]);
+    memberNo = owner.member_no;
+    via = 'guest';
+    guest = { name: g.pass.guest_name, code: g.pass.code, expiresAt: g.pass.expires_at, id: g.pass.id };
   }
   if (!memberNo) throw bad('member_required', 'Enter the member number');
   const u = await memberByNo(ctx, memberNo);
-  if (!u) return { valid: false as const, reason: 'not_found' };
+  if (!u) return { p, v: { valid: false, reason: 'not_found' } };
   const m = u.m_plan ? { status: u.m_status!, current_period_end: u.m_end } : null;
   const ok = !u.blocked && isActive(m as Pick<MembershipRow, 'status' | 'current_period_end'> | null, ctx.now());
   const base = { memberNo: u.member_no, name: shortName(u.name), via };
-  if (!ok) return { valid: false as const, reason: 'not_active', ...base };
-  return { valid: true as const, ...base, plan: u.m_plan!, discount: discountFor(p, u.m_plan!), paidUntil: u.m_end };
+  if (!ok) return { p, v: { valid: false, reason: 'not_active', ...base } };
+  return {
+    p,
+    v: {
+      valid: true, ...base, plan: u.m_plan!, discount: discountFor(p, u.m_plan!), paidUntil: u.m_end, userId: u.id,
+      // a guest comes in their own car
+      car: guest ? null : await carOf(ctx, u.id),
+      ...(guest ? { guest: { name: guest.name, code: guest.code, expiresAt: guest.expiresAt }, guestPassId: guest.id } : {}),
+    },
+  };
+}
+
+/** What the partner's page shows (no internal ids). */
+export async function verifyMember(ctx: Ctx, userId: string, partnerId: string, input: { code?: string; memberNo?: string }) {
+  const { v } = await check(ctx, userId, partnerId, input);
+  if (!v.valid) return v;
+  const { userId: _u, guestPassId: _g, ...shown } = v;
+  return shown;
 }
 
 export const redeemSchema = z.object({
@@ -191,24 +231,28 @@ export const redeemSchema = z.object({
 });
 
 export async function recordVisit(ctx: Ctx, userId: string, partnerId: string, a: z.infer<typeof redeemSchema>) {
-  const v = await verifyMember(ctx, userId, partnerId, a);
+  const { v } = await check(ctx, userId, partnerId, a);
   if (!v.valid) throw new HttpError(409, v.reason, 'This card is not valid');
-  const member = (await memberByNo(ctx, v.memberNo))!;
   const saved = Math.round((a.amountCents * v.discount) / 100);
+  if (v.guestPassId) {
+    // one visit per guest code: the first to mark it used wins
+    const used = await ctx.db.query(`UPDATE guest_passes SET used_at = now() WHERE id = $1 AND used_at IS NULL RETURNING id`, [v.guestPassId]);
+    if (!used.length) throw new HttpError(409, 'guest_used_up', 'This guest code has already been used');
+  }
   const r = await one<{ id: string; created_at: string }>(
     ctx.db,
-    `INSERT INTO redemptions(partner_id, user_id, plan, discount_pct, amount_cents, saved_cents, note, recorded_by)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, created_at`,
-    [partnerId, member.id, v.plan, v.discount, a.amountCents, saved, a.note, userId],
+    `INSERT INTO redemptions(partner_id, user_id, plan, discount_pct, amount_cents, saved_cents, note, recorded_by, guest_pass_id, guest_name)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id, created_at`,
+    [partnerId, v.userId, v.plan, v.discount, a.amountCents, saved, a.note, userId, v.guestPassId ?? null, v.guest?.name ?? null],
   );
-  return { id: r.id, createdAt: r.created_at, discount: v.discount, amountCents: a.amountCents, savedCents: saved, paidCents: a.amountCents - saved };
+  return { id: r.id, createdAt: r.created_at, discount: v.discount, amountCents: a.amountCents, savedCents: saved, paidCents: a.amountCents - saved, guest: v.guest?.name ?? null };
 }
 
 export async function partnerOverview(ctx: Ctx, userId: string, partnerId: string) {
   const p = await maybeOne<PartnerRow>(ctx.db, 'SELECT p.* FROM partners p JOIN partner_staff s ON s.partner_id = p.id WHERE s.user_id = $1 AND p.id = $2', [userId, partnerId]);
   if (!p) throw forbidden('You are not on the staff of this partner');
-  const visits = await ctx.db.query<{ id: string; created_at: string; plan: string; discount_pct: number; amount_cents: number | null; saved_cents: number | null; note: string | null; member_no: string; name: string | null }>(
-    `SELECT r.id, r.created_at, r.plan, r.discount_pct, r.amount_cents, r.saved_cents, r.note, u.member_no, u.name
+  const visits = await ctx.db.query<{ id: string; created_at: string; plan: string; discount_pct: number; amount_cents: number | null; saved_cents: number | null; note: string | null; member_no: string; name: string | null; guest_name: string | null }>(
+    `SELECT r.id, r.created_at, r.plan, r.discount_pct, r.amount_cents, r.saved_cents, r.note, u.member_no, u.name, r.guest_name
      FROM redemptions r JOIN users u ON u.id = r.user_id WHERE r.partner_id = $1 ORDER BY r.created_at DESC LIMIT 100`,
     [partnerId],
   );
@@ -219,9 +263,9 @@ export async function partnerOverview(ctx: Ctx, userId: string, partnerId: strin
     [partnerId],
   );
   return {
-    partner: { ...publicPartner(p), status: p.status },
+    partner: { ...publicPartner(p), status: p.status, email: p.email, pendingDiscounts: p.pending_discounts },
     stats,
-    visits: visits.map((v) => ({ id: v.id, at: v.created_at, plan: v.plan, discount: v.discount_pct, amountCents: v.amount_cents, savedCents: v.saved_cents, paidCents: v.amount_cents !== null ? v.amount_cents - (v.saved_cents ?? 0) : null, note: v.note, memberNo: v.member_no, name: shortName(v.name) })),
+    visits: visits.map((v) => ({ id: v.id, at: v.created_at, plan: v.plan, discount: v.discount_pct, amountCents: v.amount_cents, savedCents: v.saved_cents, paidCents: v.amount_cents !== null ? v.amount_cents - (v.saved_cents ?? 0) : null, note: v.note, memberNo: v.member_no, name: shortName(v.name), guest: v.guest_name })),
   };
 }
 
@@ -255,38 +299,56 @@ export const partnerEditSchema = z.object({
   status: z.enum(['pending', 'active', 'paused', 'rejected']).optional(),
 });
 
-export async function adminCreatePartner(ctx: Ctx, a: z.infer<typeof partnerEditSchema> & { name: string; category: (typeof CATEGORIES)[number]; city: string }) {
-  const p = await one<PartnerRow>(ctx.db, `INSERT INTO partners(slug, name, category, city, status) VALUES ($1, $2, $3, $4, 'pending') RETURNING *`, [await uniqueSlug(ctx.db, a.name, a.city), a.name, a.category, a.city]);
-  return adminUpdatePartner(ctx, p.id, a);
+export const adminCreateSchema = partnerEditSchema.extend({
+  name: z.string().trim().min(2).max(100),
+  category: z.enum(CATEGORIES),
+  city: z.string().trim().min(2).max(60),
+  /** the owner's mobile: gets the partner page */
+  ownerPhone: z.string().trim().max(30).optional().transform((v) => (v ? v : undefined)),
+  ownerName: z.string().trim().max(80).optional(),
+  /** show in the catalog right away */
+  publish: z.boolean().default(false),
+});
+
+/** Admin adds a business by hand: card, owner's access and (if asked) publication, in one step. */
+export async function adminCreatePartner(ctx: Ctx, adminId: string, a: z.infer<typeof adminCreateSchema>) {
+  if (a.ownerPhone && !normalizePhone(a.ownerPhone)) throw bad('invalid_phone', 'Enter a 10-digit Canadian or US number');
+  const p = await one<PartnerRow>(
+    ctx.db,
+    `INSERT INTO partners(slug, name, category, city, status, contact_phone, contact_name) VALUES ($1, $2, $3, $4, 'pending', $5, $6) RETURNING *`,
+    [await uniqueSlug(ctx.db, a.name, a.city), a.name, a.category, a.city, a.ownerPhone ? normalizePhone(a.ownerPhone) : null, a.ownerName ?? null],
+  );
+  const { status: _s, ownerPhone: _o, ownerName: _n, publish, ...card } = a;
+  await adminUpdatePartner(ctx, adminId, p.id, { ...card, discountPremium: card.discountPremium ?? card.discountStandard, status: publish ? 'active' : undefined }, { quiet: true });
+  // without publishing, the owner gets access when the admin approves it later
+  if (!publish && a.ownerPhone) await addStaff(ctx, p.id, a.ownerPhone, a.ownerName);
+  return adminPartner(await one<PartnerRow>(ctx.db, 'SELECT * FROM partners WHERE id = $1', [p.id]));
 }
 
-export async function adminUpdatePartner(ctx: Ctx, id: string, e: z.infer<typeof partnerEditSchema>) {
+export async function adminUpdatePartner(ctx: Ctx, adminId: string, id: string, e: z.infer<typeof partnerEditSchema>, o: { quiet?: boolean } = {}) {
   const before = await maybeOne<PartnerRow>(ctx.db, 'SELECT * FROM partners WHERE id = $1', [id]);
   if (!before) throw notFound('No such partner');
-  const cols: [string, unknown][] = [
-    ['name', e.name], ['category', e.category], ['city', e.city], ['address', e.address], ['phone', e.phone], ['email', e.email], ['website', e.website],
-    ['description', e.description], ['languages', e.languages], ['discount_basic', e.discountBasic], ['discount_standard', e.discountStandard],
-    ['discount_premium', e.discountPremium], ['terms', e.terms], ['status', e.status],
-  ];
-  const set = cols.filter(([, v]) => v !== undefined);
-  if (set.length) {
-    const sql = set.map(([c], i) => `${c} = $${i + 2}`).join(', ');
-    await ctx.db.query(`UPDATE partners SET ${sql}${e.status === 'active' && before.status !== 'active' ? ', approved_at = coalesce(approved_at, now())' : ''} WHERE id = $1`, [id, ...set.map(([, v]) => v)]);
+  const { status, ...card } = e;
+  const clean = Object.fromEntries(Object.entries(card).map(([k, v]) => [k, v === null && (k === 'description' || k === 'email') ? undefined : v]));
+  await editPartner(ctx, id, clean as SelfEdit, { userId: adminId, admin: true });
+  if (status && status !== before.status) {
+    await ctx.db.query(`UPDATE partners SET status = $2${status === 'active' ? ', approved_at = coalesce(approved_at, now())' : ''} WHERE id = $1`, [id, status]);
+    if (!o.quiet) await ctx.db.query(`INSERT INTO partner_changes(partner_id, user_id, by_admin, field, old_value, new_value, status) VALUES ($1, $2, true, 'status', $3, $4, 'applied')`, [id, adminId, before.status, status]);
   }
-  // first approval: the person who applied gets access to the partner page
-  if (e.status === 'active' && before.status === 'pending' && before.contact_phone) {
+  // first publication: the owner (or whoever applied) gets the partner page and an email
+  if (status === 'active' && before.status === 'pending' && before.contact_phone) {
     const staff = await addStaff(ctx, id, before.contact_phone, before.contact_name);
-    await mailOwner(ctx, staff, before.name);
+    await mailOwner(ctx, staff, id);
   }
   const p = await one<PartnerRow>(ctx.db, 'SELECT * FROM partners WHERE id = $1', [id]);
   return adminPartner(p);
 }
 
-async function mailOwner(ctx: Ctx, userId: string, partner: string) {
-  const p = await maybeOne<{ email: string | null }>(ctx.db, 'SELECT email FROM partners WHERE id = (SELECT partner_id FROM partner_staff WHERE user_id = $1 LIMIT 1)', [userId]);
+async function mailOwner(ctx: Ctx, userId: string, partnerId: string) {
+  const p = await one<{ email: string | null; name: string }>(ctx.db, 'SELECT email, name FROM partners WHERE id = $1', [partnerId]);
   // the partner's email goes on the owner's account when they have none yet
-  if (p?.email) await ctx.db.query('UPDATE users SET email = coalesce(email, $2) WHERE id = $1', [userId, p.email]);
-  await mailUser(ctx, userId, 'partner_approved', { partner }).catch((e) => ctx.log('partner email failed', e));
+  if (p.email) await ctx.db.query('UPDATE users SET email = coalesce(email, $2) WHERE id = $1', [userId, p.email]);
+  await mailUser(ctx, userId, 'partner_approved', { partner: p.name }).catch((e) => ctx.log('partner email failed', e));
 }
 
 /** Gives a phone number access to a partner's page (creates the account if needed). Returns the user id. */

@@ -1,11 +1,13 @@
 // Every API endpoint, in one place.
 import { z } from 'zod';
-import { PLANS } from './config.js';
+import { PLANS, TERMS, termPrice } from './config.js';
 import type { Ctx } from './ctx.js';
 import { CATEGORIES, CITIES, HELP_KINDS, LANG_CODES } from './data.js';
 import { parse, RateLimiter, Router, type Req } from './http/router.js';
 import { HttpError } from './lib/errors.js';
+import * as guests from './services/guests.js';
 import * as help from './services/help.js';
+import * as edits from './services/partner-edits.js';
 import * as membership from './services/membership.js';
 import * as partners from './services/partners.js';
 import * as users from './services/users.js';
@@ -27,8 +29,12 @@ export function buildRouter(ctx: Ctx): Router {
   r.get('/v1/site', async () => ({
     brand: ctx.cfg.brand,
     prices: ctx.cfg.prices,
-    discountRange: ctx.cfg.discountRange,
-    plans: PLANS,
+    plans: ctx.cfg.visiblePlans,
+    terms: TERMS,
+    termDiscounts: ctx.cfg.termDiscounts,
+    termPrices: Object.fromEntries(ctx.cfg.visiblePlans.map((p) => [p, Object.fromEntries(TERMS.map((t) => [t, termPrice(ctx.cfg, p, t)]))])),
+    discountMax: ctx.cfg.discountMax,
+    guestPlans: ctx.cfg.guestPlans,
     categories: CATEGORIES,
     cities: CITIES.filter((c) => ctx.cfg.serviceProvinces.includes(c.province)),
     helpKinds: HELP_KINDS,
@@ -58,12 +64,15 @@ export function buildRouter(ctx: Ctx): Router {
   // ---------------------------------------------------------------- membership
   const lang = z.enum(LANG_CODES).default('en');
   r.post('/v1/membership/checkout', async (q) => {
-    const b = parse(z.object({ plan: z.enum(PLANS), lang }), q.body);
-    return membership.startCheckout(ctx, uid(q), b.plan, b.lang);
+    const b = parse(z.object({ plan: z.enum(PLANS), months: z.union([z.literal(1), z.literal(3), z.literal(6), z.literal(12)]).default(1), renewMonthly: z.boolean().default(false), lang }), q.body);
+    return membership.startCheckout(ctx, uid(q), b.plan, b.months, b.renewMonthly, b.lang);
   });
   r.get('/v1/membership/test-checkout/:id', async (q) => membership.testCheckoutInfo(ctx, q.params.id!, uid(q)));
   r.post('/v1/membership/test-checkout/:id', async (q) => membership.completeTestCheckout(ctx, q.params.id!, uid(q)));
   r.post('/v1/membership/plan', async (q) => membership.changePlan(ctx, uid(q), parse(z.object({ plan: z.enum(PLANS) }), q.body).plan));
+  r.post('/v1/membership/renewal', async (q) => membership.setRenewal(ctx, uid(q), parse(z.object({ monthly: z.boolean() }), q.body).monthly));
+  r.post('/v1/membership/guest', async (q) => guests.createGuestPass(ctx, uid(q), parse(guests.guestSchema, q.body)));
+  r.patch('/v1/me/car', async (q) => users.setCar(ctx, uid(q), parse(users.carSchema, q.body)));
   r.post('/v1/membership/cancel', async (q) => membership.cancelMembership(ctx, uid(q), true));
   r.post('/v1/membership/resume', async (q) => membership.cancelMembership(ctx, uid(q), false));
   r.post('/v1/membership/portal', async (q) => membership.billingPortal(ctx, uid(q)));
@@ -102,16 +111,17 @@ export function buildRouter(ctx: Ctx): Router {
     return partners.verifyMember(ctx, uid(q), q.params.pid!, parse(z.object({ code: z.string().max(200).optional(), memberNo: z.string().max(20).optional() }), q.body));
   });
   r.post('/v1/partner/:pid/visits', async (q) => partners.recordVisit(ctx, uid(q), q.params.pid!, parse(partners.redeemSchema, q.body)));
+  r.patch('/v1/partner/:pid', async (q) => edits.editOwnPartner(ctx, uid(q), q.params.pid!, parse(edits.selfEditSchema, q.body)));
 
   // ---------------------------------------------------------------- admin
   const admin = { access: 'admin' as const };
   r.get('/v1/admin/stats', async () => help.adminStats(ctx), admin);
   r.get('/v1/admin/partners', async (q) => partners.adminPartners(ctx, q.query.get('status')), admin);
-  r.post('/v1/admin/partners', async (q) => {
-    const b = parse(partners.partnerEditSchema.extend({ name: z.string().trim().min(2).max(100), category: z.enum(CATEGORIES), city: z.string().trim().min(2).max(60) }), q.body);
-    return partners.adminCreatePartner(ctx, b);
-  }, admin);
-  r.patch('/v1/admin/partners/:id', async (q) => partners.adminUpdatePartner(ctx, q.params.id!, parse(partners.partnerEditSchema, q.body)), admin);
+  r.post('/v1/admin/partners', async (q) => partners.adminCreatePartner(ctx, uid(q), parse(partners.adminCreateSchema, q.body)), admin);
+  r.patch('/v1/admin/partners/:id', async (q) => partners.adminUpdatePartner(ctx, uid(q), q.params.id!, parse(partners.partnerEditSchema, q.body)), admin);
+  r.post('/v1/admin/partners/:id/pending', async (q) => edits.decidePending(ctx, uid(q), q.params.id!, parse(z.object({ approve: z.boolean() }), q.body).approve), admin);
+  r.get('/v1/admin/partners/:id/changes', async (q) => edits.partnerChanges(ctx, q.params.id!), admin);
+  r.patch('/v1/admin/members/:id/car', async (q) => users.setCar(ctx, q.params.id!, parse(users.carSchema, q.body), true), admin);
   r.post('/v1/admin/partners/:id/staff', async (q) => {
     const b = parse(z.object({ phone: z.string().max(30), name: z.string().max(80).optional() }), q.body);
     await partners.addStaff(ctx, q.params.id!, b.phone, b.name);
