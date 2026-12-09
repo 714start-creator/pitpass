@@ -85,6 +85,10 @@ export function PartnersPage() {
   );
 }
 
+/** Google Maps with a route from where the person is to the shop (opens the Maps app on phones). */
+export const directionsUrl = (name: string, address: string, city?: string) =>
+  `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent([name, address, city && !address.includes(city) ? city : '', /\b(AB|Alberta)\b/i.test(address) ? '' : 'AB'].filter(Boolean).join(', '))}`;
+
 export function PartnerDetail({ slug }: { slug: string }) {
   const { t, me, site } = useApp();
   const { data, error } = useData(() => api.get<Partner>(`/v1/partners/${encodeURIComponent(slug)}`), [slug]);
@@ -118,12 +122,18 @@ export function PartnerDetail({ slug }: { slug: string }) {
         </div>
       </section>
       <section className="card">
-        {p.address ? <p><strong>{p.address}</strong></p> : null}
+        {p.address ? (
+          <p>
+            <a className="address-link" href={directionsUrl(p.name, p.address, p.city)} target="_blank" rel="noopener noreferrer" title={t('routeTo')}>
+              <strong>📍 {p.address}</strong> <span className="small">· {t('routeTo')} ↗</span>
+            </a>
+          </p>
+        ) : null}
         {p.languages.length ? <p>{t('speaks')}: {p.languages.map((l) => t(langKey(l))).join(', ')}</p> : null}
         <div className="actions">
           {p.phone ? <a className="btn" href={`tel:${p.phone}`}>{t('call')} {p.phone.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3')}</a> : null}
           {p.website ? <a className="btn ghost" href={/^https?:/.test(p.website) ? p.website : `https://${p.website}`} target="_blank" rel="noopener noreferrer nofollow">{t('website')} ↗</a> : null}
-          {p.address ? <a className="btn ghost" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${p.name} ${p.address}`)}`} target="_blank" rel="noopener noreferrer">Map ↗</a> : null}
+          {p.address ? <a className="btn ghost" href={directionsUrl(p.name, p.address, p.city)} target="_blank" rel="noopener noreferrer">{t('routeTo')} ↗</a> : null}
         </div>
       </section>
     </div>

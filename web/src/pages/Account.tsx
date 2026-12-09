@@ -4,6 +4,7 @@ import { api, fieldErrors } from '../lib/api';
 import { errorText } from '../lib/i18n';
 import type { Me, Partner, Plan, Term } from '../lib/types';
 import type { Key } from '../lib/i18n';
+import { directionsUrl } from './Partners';
 import { Button, dateText, dollars, ErrorBox, Field, Loading, money, Notice, PageHead, PlanBadge, PLAN_KEY, RequireAuth, useData } from '../lib/ui';
 
 export function Account() {
@@ -224,7 +225,12 @@ function Bookings() {
                 <p className="small">{b.slots.map(slotText).join(' · ')}</p>
               )}
               {b.partnerNote ? <p className="small">{b.partnerNote}</p> : null}
-              {b.status === 'confirmed' && b.partner.address ? <p className="small muted">{b.partner.address}{b.partner.phone ? ` · ${b.partner.phone}` : ''}</p> : null}
+              {b.status === 'confirmed' && b.partner.address ? (
+                <p className="small">
+                  <a href={directionsUrl(b.partner.name, b.partner.address)} target="_blank" rel="noopener noreferrer">📍 {b.partner.address} ↗</a>
+                  {b.partner.phone ? ` · ${b.partner.phone}` : ''}
+                </p>
+              ) : null}
               {b.status === 'new' || b.status === 'confirmed' ? (
                 <div><Button small kind="ghost" busy={busy === b.id} onClick={() => cancel(b.id)}>{t('bookCancel')}</Button></div>
               ) : null}

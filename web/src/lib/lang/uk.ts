@@ -335,6 +335,7 @@ export const uk: Dict = {
   ppRecord: 'Записати візит',
   ppRecorded: 'Візит записано: {before} → {paid} (−{discount}%, учасник заощаджує {saved}).',
   ppNotePh: 'наприклад, заміна передніх гальмівних колодок',
+  routeTo: 'Маршрут',
   ppToPay: 'До сплати: {paid}',
   bookBtn: 'Запланувати візит',
   bookTitle: 'Запланувати візит',

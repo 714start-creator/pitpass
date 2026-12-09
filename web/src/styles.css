@@ -376,3 +376,5 @@ fieldset.plain { border: 0; padding: 0; margin: 0; min-width: 0; }
 .booking { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: grid; gap: 6px; }
 .booking ol { margin: 0; padding-left: 20px; }
 .btn.help-btn { border-color: var(--bad); color: var(--bad); }
+.address-link { text-decoration: none; }
+.address-link strong { text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px; }

@@ -348,6 +348,7 @@ export const en = {
   ppRecord: 'Record the visit',
   ppRecorded: 'Visit recorded: {before} → {paid} (−{discount}%, member saves {saved}).',
   ppNotePh: 'e.g. front brake pads replaced',
+  routeTo: 'Directions',
   ppToPay: 'To pay: {paid}',
   bookBtn: 'Plan a visit',
   bookTitle: 'Plan a visit',
