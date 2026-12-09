@@ -41,9 +41,7 @@ function AccountInner() {
       <PageHead title={t('accountTitle')} />
       {m?.active ? (
         <div className="actions account-top">
-          <Link to="/help" className="btn help-btn">{t('helpTitle')}</Link>
-          <Link to="/card" className="btn">{t('openCard')}</Link>
-          <Link to="/partners" className="btn ghost">{t('bookBtn')} →</Link>
+          <Link to="/partners" className="btn">{t('bookBtn')} →</Link>
         </div>
       ) : null}
       {welcome ? <Notice tone="ok">{waiting ? t('welcome') : t('welcomeActive')}</Notice> : null}

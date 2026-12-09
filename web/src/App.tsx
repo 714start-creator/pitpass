@@ -105,6 +105,13 @@ function Header() {
           </button>
         </div>
       </div>
+      {me?.membership?.active && !/\/help$/.test(path) ? (
+        // members: help is one tap away on every page
+        <div className="sos-bar">
+          <span className="sos-text">{t('sosText')}</span>
+          <Link to="/help" className="btn small sos-btn">{t('helpTitle')}</Link>
+        </div>
+      ) : null}
     </header>
   );
 }

@@ -336,6 +336,7 @@ export const ru: Dict = {
   ppRecorded: 'Визит записан: {before} → {paid} (−{discount}%, участник экономит {saved}).',
   ppNotePh: 'например, замена передних тормозных колодок',
   routeTo: 'Маршрут',
+  sosText: 'Поломка, ДТП или нужен эвакуатор?',
   ppToPay: 'К оплате: {paid}',
   bookBtn: 'Запланировать визит',
   bookTitle: 'Запланировать визит',

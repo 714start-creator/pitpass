@@ -349,6 +349,7 @@ export const en = {
   ppRecorded: 'Visit recorded: {before} → {paid} (−{discount}%, member saves {saved}).',
   ppNotePh: 'e.g. front brake pads replaced',
   routeTo: 'Directions',
+  sosText: 'Breakdown, accident or need a tow?',
   ppToPay: 'To pay: {paid}',
   bookBtn: 'Plan a visit',
   bookTitle: 'Plan a visit',

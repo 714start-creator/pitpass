@@ -336,6 +336,7 @@ export const fr: Dict = {
   ppRecorded: 'Visite enregistrée : {before} → {paid} (−{discount} %, le membre économise {saved}).',
   ppNotePh: 'p. ex. plaquettes de frein avant remplacées',
   routeTo: 'Itinéraire',
+  sosText: 'Panne, accident ou besoin d’un remorquage?',
   ppToPay: 'À payer : {paid}',
   bookBtn: 'Planifier une visite',
   bookTitle: 'Planifier une visite',
