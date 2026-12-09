@@ -3,7 +3,8 @@
 export const CATEGORIES = [
   'repair', // СТО: general repair and maintenance
   'tires', // tires, wheels, alignment
-  'body', // body shop, paint, glass
+  'body', // body repair, dent work and paint (рихтовка и покраска)
+  'glass', // windshields and auto glass
   'detailing', // detailing, car wash, ceramic
   'tinting', // window tint, wraps, PPF
   'towing', // towing and roadside help

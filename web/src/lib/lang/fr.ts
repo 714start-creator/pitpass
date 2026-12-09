@@ -411,7 +411,8 @@ export const fr: Dict = {
 
   cat_repair: 'Réparation et entretien',
   cat_tires: 'Pneus et roues',
-  cat_body: 'Carrosserie et vitres',
+  cat_body: 'Débosselage et peinture',
+  cat_glass: 'Vitres d’auto',
   cat_detailing: 'Esthétique et lavage',
   cat_tinting: 'Teintage et pellicules',
   cat_towing: 'Remorquage et assistance',

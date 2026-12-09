@@ -411,7 +411,8 @@ export const uk: Dict = {
 
   cat_repair: 'Ремонт і ТО',
   cat_tires: 'Шини й диски',
-  cat_body: 'Кузов і скло',
+  cat_body: 'Рихтування і фарбування',
+  cat_glass: 'Автоскло',
   cat_detailing: 'Детейлінг і мийка',
   cat_tinting: 'Тонування й плівка',
   cat_towing: 'Евакуатор і допомога',

@@ -411,7 +411,8 @@ export const ru: Dict = {
 
   cat_repair: 'Ремонт и ТО',
   cat_tires: 'Шины и диски',
-  cat_body: 'Кузов и стёкла',
+  cat_body: 'Рихтовка и покраска',
+  cat_glass: 'Автостёкла',
   cat_detailing: 'Детейлинг и мойка',
   cat_tinting: 'Тонировка и плёнка',
   cat_towing: 'Эвакуатор и помощь',

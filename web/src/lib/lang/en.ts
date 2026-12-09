@@ -426,7 +426,8 @@ export const en = {
   // ---------------------------------------------------------------- categories & help kinds
   cat_repair: 'Repair & maintenance',
   cat_tires: 'Tires & wheels',
-  cat_body: 'Body & glass',
+  cat_body: 'Body repair & paint',
+  cat_glass: 'Auto glass',
   cat_detailing: 'Detailing & wash',
   cat_tinting: 'Tint & wraps',
   cat_towing: 'Towing & roadside',
