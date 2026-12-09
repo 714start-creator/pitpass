@@ -94,7 +94,10 @@ function Header() {
           {me ? (
             <>
               {me.membership?.active ? <Link to="/card" className="btn small primary">{t('navCard')}</Link> : null}
-              <Link to="/account" className="btn small acct">{me.name?.split(' ')[0] || t('navAccount')}</Link>
+              <Link to="/account" className="btn small acct" aria-label={me.name?.split(' ')[0] || t('navAccount')}>
+                <svg className="acct-ic" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Zm0 2c-4.4 0-8 2.2-8 5v2h16v-2c0-2.8-3.6-5-8-5Z" /></svg>
+                <span className="acct-name">{me.name?.split(' ')[0] || t('navAccount')}</span>
+              </Link>
             </>
           ) : (
             <Link to="/sign-in" className="btn small primary">{t('signIn')}</Link>

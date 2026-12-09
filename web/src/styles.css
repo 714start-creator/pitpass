@@ -73,14 +73,42 @@ p { margin: 0 0 10px; }
 }
 
 /* the header must never push the menu button off screen: the brand gives way first */
-.brand { min-width: 30px; overflow: hidden; flex-shrink: 1; }
-.logo-mark { flex: none; }
 .head-tools { flex-shrink: 0; }
-.head-tools .btn.acct { max-width: 120px; overflow: hidden; text-overflow: ellipsis; display: inline-block; }
-@media (max-width: 520px) { .head-inner { gap: 10px; } .head-tools { gap: 6px; } .logo-word { display: none; } }
-@media (max-width: 440px) { .head-tools .btn.acct { max-width: 80px; } .lang-pill > svg:first-child { display: none; } }
-@media (max-width: 370px) { .lang-pill > svg:first-child { display: none; } .head-tools .btn.small { padding-left: 11px; padding-right: 11px; } }
-@media (max-width: 340px) { .head-tools .btn.acct { max-width: 58px; } .head-tools .btn.small { font-size: 13px; padding-left: 8px; padding-right: 8px; } .lang-pill { padding: 6px 6px 6px 8px; } .head-inner { gap: 6px; } }
+.head-tools .btn.acct { max-width: 140px; }
+.acct-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acct-ic { display: none; }
+/* phones: icon-only account + menu buttons, smaller wordmark that stays visible */
+@media (max-width: 520px) {
+  .head-inner { gap: 8px; padding-left: 14px; padding-right: 14px; }
+  .head-tools { gap: 6px; }
+  .logo { gap: 6px; }
+  .logo-mark { width: 26px; height: 26px; }
+  .logo-word { font-size: 16px; }
+  .lang-pill > svg:first-child { display: none; }
+  .lang-pill { padding: 6px 7px 6px 10px; }
+  .head-tools .btn.small { padding: 7px 12px; }
+  .head-tools .btn.acct, .head-tools .btn.burger { width: 34px; height: 34px; padding: 0; }
+  .acct-ic { display: block; }
+  .acct-name { display: none; }
+}
+@media (max-width: 370px) {
+  .head-inner { gap: 6px; padding-left: 10px; padding-right: 10px; }
+  .head-tools { gap: 5px; }
+  .logo-word { font-size: 14px; }
+  .logo { gap: 5px; }
+  .logo-mark { width: 24px; height: 24px; }
+  .head-tools .btn.small { padding: 6px 10px; font-size: 13px; }
+  .head-tools .btn.acct, .head-tools .btn.burger { width: 32px; height: 32px; padding: 0; }
+  .lang-pill { padding: 6px 5px 6px 8px; font-size: 12px; }
+}
+@media (max-width: 340px) {
+  .head-inner { gap: 5px; padding-left: 8px; padding-right: 8px; }
+  .head-tools { gap: 4px; }
+  .logo-word { font-size: 13px; }
+  .head-tools .btn.small { padding: 6px 8px; font-size: 12.5px; }
+  .lang-pill > svg:last-child { display: none; }
+  .lang-pill { padding: 6px 8px; }
+}
 
 /* layout */
 .main { flex: 1; width: 100%; max-width: 1180px; margin: 0 auto; padding: 28px max(18px, env(safe-area-inset-left)) 64px; }
