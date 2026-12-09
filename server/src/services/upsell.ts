@@ -75,6 +75,7 @@ export async function sendUpgradeReminders(ctx: Ctx): Promise<number> {
     `SELECT m.user_id, u.email, u.lang
        FROM memberships m JOIN users u ON u.id = m.user_id
       WHERE m.plan = 'basic' AND m.status IN ('active', 'trialing') AND NOT m.cancel_at_period_end
+        AND m.stripe_subscription_id IS NOT NULL
         AND u.email IS NOT NULL AND NOT u.offers_opt_out
         AND COALESCE(m.upgrade_reminded_at, m.started_at) <= now() - make_interval(days => $1)
       ORDER BY m.started_at

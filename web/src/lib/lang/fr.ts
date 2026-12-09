@@ -336,6 +336,8 @@ export const fr: Dict = {
   ppRecorded: 'Visite enregistrée : {before} → {paid} (−{discount} %, le membre économise {saved}).',
   ppNotePh: 'p. ex. plaquettes de frein avant remplacées',
   ppToPay: 'À payer : {paid}',
+  manualUntil: 'Valide jusqu’au {date}',
+  manualNote: 'Votre adhésion a été établie par notre équipe. Pour la prolonger ou changer de forfait, écrivez-nous.',
   heroMember: 'Vous êtes membre {plan}',
   paidUntil: 'payé jusqu’au {date}',
   heroUpgrade: 'Jusqu’à {max} % avec Standard',

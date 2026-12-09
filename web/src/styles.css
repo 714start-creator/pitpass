@@ -358,3 +358,4 @@ fieldset.plain { border: 0; padding: 0; margin: 0; min-width: 0; }
 .history { margin-top: 10px; }
 .tag.st-applied, .tag.st-approved { background: var(--go-soft); color: var(--go); }
 .notice.small .btn { margin-top: 6px; }
+.nowrap { white-space: nowrap; }

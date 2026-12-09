@@ -37,6 +37,8 @@ export interface Membership {
   months: Term;
   renewMonthly: boolean;
   since: string;
+  /** set by an admin, not paid through Stripe */
+  manual: boolean;
 }
 
 export interface Car {

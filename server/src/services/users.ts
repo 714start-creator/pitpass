@@ -34,7 +34,7 @@ export function normalizePhone(input: string): string | null {
 }
 
 // PP-482913: no 0/1 at the start so it never looks like a phone prefix
-const newMemberNo = () => `PP-${randomInt(200000, 1000000)}`;
+export const newMemberNo = () => `PP-${randomInt(200000, 1000000)}`;
 
 export async function startOtp(ctx: Ctx, rawPhone: string) {
   const phone = normalizePhone(rawPhone);

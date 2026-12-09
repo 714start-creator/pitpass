@@ -43,6 +43,8 @@ export function membershipDto(m: MembershipRow, now: Date) {
     months: m.months,
     renewMonthly: m.renew_monthly,
     since: m.started_at,
+    /** set by an admin, not paid through Stripe: no plan change or cancel buttons */
+    manual: !m.stripe_subscription_id,
   };
 }
 

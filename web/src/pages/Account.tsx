@@ -65,7 +65,7 @@ function MembershipBlock() {
   const m = me!.membership;
   const [confirm, setConfirm] = useState<null | { kind: 'cancel' } | { kind: 'change'; plan: Plan }>(() => {
     const c = query.get('change') as Plan | null;
-    return c && site.plans.includes(c) && m?.active && c !== m.plan ? { kind: 'change', plan: c } : null;
+    return c && site.plans.includes(c) && m?.active && !m.manual && c !== m.plan ? { kind: 'change', plan: c } : null;
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -96,6 +96,23 @@ function MembershipBlock() {
         {m && !m.active ? <p><PlanBadge plan={m.plan} /> {t('statusEnded')}</p> : <p>{t('noMembership')}</p>}
         <Link to="/plans" className="btn primary">{t('choosePlan')}</Link>
         <p className="small muted">{t('memberNoLabel')}: <span className="mono">{me!.memberNo}</span></p>
+      </section>
+    );
+  }
+
+  if (m.manual) {
+    // set by our team (paid in person, a gift...): no card payments to manage here
+    return (
+      <section className="card membership">
+        <div className="row between">
+          <h2 className="h3">{t('membershipTitle')}</h2>
+          <PlanBadge plan={m.plan} />
+        </div>
+        <p className="ok"><strong>{t('statusActive')}</strong></p>
+        <p>{t('manualUntil', { date: dateText(m.currentPeriodEnd, lang) })}</p>
+        <p className="small muted">{t('manualNote')}</p>
+        <p className="small muted">{t('memberNoLabel')}: <span className="mono">{me!.memberNo}</span></p>
+        <div className="actions"><Link to="/card" className="btn primary">{t('openCard')}</Link></div>
       </section>
     );
   }

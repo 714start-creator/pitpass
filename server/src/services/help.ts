@@ -6,6 +6,7 @@ import { HELP_KINDS } from '../data.js';
 import { termPrice, type Plan, type Term } from '../config.js';
 import { bad, HttpError, notFound } from '../lib/errors.js';
 import { isActive, type MembershipRow } from './membership.js';
+import { MEMBER_SELECT } from './admin-members.js';
 import { notifyTeam } from './notify.js';
 import { normalizePhone } from './users.js';
 
@@ -84,12 +85,7 @@ export async function adminUpdateRequest(ctx: Ctx, id: string, e: z.infer<typeof
 export async function adminMembers(ctx: Ctx, q?: string | null) {
   const like = q ? `%${q.toLowerCase()}%` : null;
   return ctx.db.query(
-    `SELECT u.id, u.member_no AS "memberNo", u.name, u.phone, u.email, u.city, u.lang, u.created_at AS "createdAt", u.blocked,
-       m.plan, m.status, m.current_period_end AS "paidUntil", m.cancel_at_period_end AS "cancelAtPeriodEnd", m.months, m.renew_monthly AS "renewMonthly",
-       c.make AS "carMake", c.model AS "carModel", c.year AS "carYear", c.engine AS "carEngine", c.plate AS "carPlate",
-       (SELECT count(*)::int FROM redemptions r WHERE r.user_id = u.id) AS visits,
-       (SELECT coalesce(sum(saved_cents), 0)::int FROM redemptions r WHERE r.user_id = u.id) AS "savedCents"
-     FROM users u LEFT JOIN memberships m ON m.user_id = u.id LEFT JOIN member_cars c ON c.user_id = u.id
+    `${MEMBER_SELECT}
      WHERE ($1::text IS NULL OR lower(u.name) LIKE $1 OR u.phone LIKE $1 OR lower(u.member_no) LIKE $1 OR lower(u.email) LIKE $1 OR lower(c.plate) LIKE $1)
      ORDER BY u.created_at DESC LIMIT 500`,
     [like],

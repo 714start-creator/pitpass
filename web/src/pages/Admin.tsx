@@ -1,5 +1,5 @@
 // Admin: numbers, partner applications and editing, members, help requests, visits, messages.
-import { useState, type FormEvent } from 'react';
+import { Fragment, useState, type FormEvent } from 'react';
 import { Link, useApp } from '../lib/app';
 import { api } from '../lib/api';
 import { errorText, type Lang } from '../lib/i18n';
@@ -20,6 +20,11 @@ const A = {
     ownerPhone: 'Owner’s mobile (partner page sign-in)', ownerName: 'Owner’s name', publishNow: 'Publish in the catalog right away', pendingDiscounts: 'Discount cuts to approve',
     pendingCut: 'Asks to lower the discount', approveCut: 'Approve', rejectCut: 'Reject', history: 'History', noHistory: 'No changes yet.', byAdmin: 'admin', car: 'Car', editCar: 'Change car', guest: 'guest',
     st_applied: 'applied', st_approved: 'approved', st_waiting: 'waiting',
+    addMember: 'Add member', fullName: 'Full name', mobile: 'Mobile', lang: 'Language', noPlan: 'No membership', validUntil: 'Valid until',
+    carOptional: 'Car (optional)', make: 'Make', model: 'Model', year: 'Year', engine: 'Engine', plate: 'Plate', memberAdded: 'Member added',
+    profile: 'Profile', membership: 'Membership', viaStripe: 'Pays by card through Stripe. A plan change is made in Stripe: Stripe recalculates the price and charges or credits the member’s card.',
+    manualHint: 'Set by hand (paid in person, a gift…): no card charges, valid until the date you choose.', applyPlan: 'Apply', endNow: 'End membership now',
+    cancelStripe: 'Cancel at the end of the paid period', manualTag: 'by hand', confirmStripe: 'Change {name}’s plan to {plan} in Stripe? Their card may be charged the difference.',
   },
   ru: {
     overview: 'Сводка', partners: 'Партнёры', members: 'Участники', requests: 'Заявки о помощи', visits: 'Визиты', messages: 'Сообщения',
@@ -34,14 +39,21 @@ const A = {
     ownerPhone: 'Мобильный владельца (вход на страницу партнёра)', ownerName: 'Имя владельца', publishNow: 'Сразу опубликовать в каталоге', pendingDiscounts: 'Снижения скидок на одобрение',
     pendingCut: 'Просит снизить скидку', approveCut: 'Одобрить', rejectCut: 'Отклонить', history: 'История', noHistory: 'Изменений пока нет.', byAdmin: 'админ', car: 'Машина', editCar: 'Сменить машину', guest: 'гость',
     st_applied: 'применено', st_approved: 'одобрено', st_waiting: 'ждёт',
+    addMember: 'Добавить участника', fullName: 'Имя и фамилия', mobile: 'Мобильный', lang: 'Язык', noPlan: 'Без членства', validUntil: 'Действует до',
+    carOptional: 'Машина (необязательно)', make: 'Марка', model: 'Модель', year: 'Год', engine: 'Двигатель', plate: 'Номер', memberAdded: 'Участник добавлен',
+    profile: 'Профиль', membership: 'Членство', viaStripe: 'Платит картой через Stripe. Тариф меняется в Stripe: он пересчитает цену и спишет разницу с карты участника или зачтёт её.',
+    manualHint: 'Оформлено вручную (оплата на месте, подарок…): с карты ничего не списывается, действует до выбранной даты.', applyPlan: 'Применить', endNow: 'Прекратить членство сейчас',
+    cancelStripe: 'Отменить в конце оплаченного периода', manualTag: 'вручную', confirmStripe: 'Сменить тариф {name} на {plan} в Stripe? С карты может списаться разница.',
   },
 };
 type AK = keyof typeof A.en;
 const useA = () => {
   const { lang } = useApp();
   const d = (lang === 'ru' || lang === 'uk' ? A.ru : A.en) as Record<AK, string>;
-  return (k: AK) => d[k];
+  return (k: AK, v?: Record<string, string>) => (v ? d[k].replace(/\{(\w+)\}/g, (_, x) => v[x] ?? '') : d[k]);
 };
+const LANGS = [['en', 'English'], ['uk', 'Українська'], ['ru', 'Русский'], ['fr', 'Français']] as const;
+const plus = (days: number) => new Date(Date.now() + days * 86400_000).toLocaleDateString('en-CA', { timeZone: 'America/Edmonton' });
 
 const TABS = ['overview', 'partners', 'members', 'requests', 'visits', 'messages'] as const;
 
@@ -343,35 +355,180 @@ function CarEdit({ m, reload }: { m: any; reload: () => void }) {
   );
 }
 
+function MemberForm({ onDone }: { onDone: () => void }) {
+  const a = useA();
+  const { t, site, lang, toast } = useApp();
+  const [f, setF] = useState({ phone: '', name: '', email: '', city: '', lang: 'en', make: '', model: '', year: '', engine: '', plate: '', plan: '', until: plus(30) });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    const car = f.make || f.model || f.plate ? { make: f.make, model: f.model, year: Number(f.year), engine: f.engine, plate: f.plate } : undefined;
+    try {
+      await api.post('/v1/admin/members', {
+        phone: f.phone, name: f.name, email: f.email, city: f.city, lang: f.lang, car,
+        ...(f.plan ? { plan: f.plan, until: f.until } : {}),
+      });
+      toast(a('memberAdded'));
+      onDone();
+    } catch (err) {
+      setError(errorText(lang as Lang, err));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <form className="form editor card" onSubmit={save}>
+      <div className="grid3">
+        <Field label={a('mobile')} htmlFor="nm-phone"><input id="nm-phone" type="tel" required value={f.phone} onChange={set('phone')} placeholder="(780) 555-0123" /></Field>
+        <Field label={a('fullName')} htmlFor="nm-name"><input id="nm-name" required value={f.name} onChange={set('name')} /></Field>
+        <Field label={a('email')} htmlFor="nm-email"><input id="nm-email" type="email" value={f.email} onChange={set('email')} /></Field>
+        <Field label={a('city')} htmlFor="nm-city">
+          <select id="nm-city" value={f.city} onChange={set('city')}><option value="">—</option>{site.cities.map((c) => <option key={c.slug} value={c.name}>{c.name}</option>)}</select>
+        </Field>
+        <Field label={a('lang')} htmlFor="nm-lang"><select id="nm-lang" value={f.lang} onChange={set('lang')}>{LANGS.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select></Field>
+      </div>
+      <strong className="small">{a('carOptional')}</strong>
+      <div className="grid3">
+        {(['make', 'model', 'year', 'engine', 'plate'] as const).map((k) => (
+          <Field key={k} label={a(k)} htmlFor={`nm-${k}`}><input id={`nm-${k}`} value={f[k]} onChange={set(k)} inputMode={k === 'year' ? 'numeric' : undefined} /></Field>
+        ))}
+      </div>
+      <div className="grid3">
+        <Field label={a('membership')} htmlFor="nm-plan">
+          <select id="nm-plan" value={f.plan} onChange={set('plan')}><option value="">{a('noPlan')}</option>{site.plans.map((p) => <option key={p} value={p}>{t(PLAN_KEY[p])}</option>)}</select>
+        </Field>
+        {f.plan ? <Field label={a('validUntil')} htmlFor="nm-until"><input id="nm-until" type="date" required min={plus(1)} value={f.until} onChange={set('until')} /></Field> : null}
+      </div>
+      {f.plan ? <p className="small muted">{a('manualHint')}</p> : null}
+      {error ? <Notice tone="bad">{error}</Notice> : null}
+      <div className="row gap">
+        <Button type="submit" kind="primary" busy={busy}>{a('save')}</Button>
+        <Button kind="ghost" onClick={onDone}>{a('close')}</Button>
+      </div>
+    </form>
+  );
+}
+
+function MemberEditor({ m, onDone }: { m: any; onDone: () => void }) {
+  const a = useA();
+  const { t, site, lang, toast } = useApp();
+  const [f, setF] = useState({ phone: m.phone ?? '', name: m.name ?? '', email: m.email ?? '', city: m.city ?? '', lang: m.lang ?? 'en' });
+  const live = Boolean(m.plan) && ['active', 'trialing', 'past_due'].includes(m.status) && (!m.paidUntil || new Date(m.paidUntil).getTime() > Date.now());
+  const viaStripe = live && !m.manual;
+  const [plan, setPlan] = useState<string>(live ? m.plan : '');
+  const [until, setUntil] = useState<string>(live && m.manual && m.paidUntil ? new Date(m.paidUntil).toLocaleDateString('en-CA', { timeZone: 'America/Edmonton' }) : plus(30));
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+  async function run(key: string, fn: () => Promise<unknown>) {
+    setBusy(key);
+    setError(null);
+    try {
+      await fn();
+      toast(t('saved'));
+      onDone();
+    } catch (err) {
+      setError(errorText(lang as Lang, err));
+    } finally {
+      setBusy(null);
+    }
+  }
+  const saveProfile = (e: FormEvent) => {
+    e.preventDefault();
+    run('profile', () => api.patch(`/v1/admin/members/${m.id}`, f));
+  };
+  const applyPlan = () => {
+    if (viaStripe && !confirm(a('confirmStripe', { name: m.name ?? m.memberNo, plan: t(PLAN_KEY[plan as 'basic']) }))) return;
+    run('plan', () => api.post(`/v1/admin/members/${m.id}/plan`, viaStripe ? { plan } : { plan, until }));
+  };
+  return (
+    <div className="editor">
+      <form className="form" onSubmit={saveProfile}>
+        <strong>{a('profile')}</strong>
+        <div className="grid3">
+          <Field label={a('mobile')} htmlFor={`me-phone-${m.id}`}><input id={`me-phone-${m.id}`} type="tel" value={f.phone} onChange={set('phone')} /></Field>
+          <Field label={a('fullName')} htmlFor={`me-name-${m.id}`}><input id={`me-name-${m.id}`} value={f.name} onChange={set('name')} /></Field>
+          <Field label={a('email')} htmlFor={`me-email-${m.id}`}><input id={`me-email-${m.id}`} type="email" value={f.email} onChange={set('email')} /></Field>
+          <Field label={a('city')} htmlFor={`me-city-${m.id}`}>
+            <select id={`me-city-${m.id}`} value={f.city} onChange={set('city')}><option value="">—</option>{site.cities.map((c) => <option key={c.slug} value={c.name}>{c.name}</option>)}</select>
+          </Field>
+          <Field label={a('lang')} htmlFor={`me-lang-${m.id}`}><select id={`me-lang-${m.id}`} value={f.lang} onChange={set('lang')}>{LANGS.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select></Field>
+        </div>
+        <Button type="submit" kind="primary" small busy={busy === 'profile'}>{a('save')}</Button>
+      </form>
+
+      <div className="form" style={{ marginTop: 16 }}>
+        <strong>{a('membership')}</strong>
+        <p className="small muted">{viaStripe ? a('viaStripe') : a('manualHint')}</p>
+        <div className="grid3">
+          <Field label={a('plan')} htmlFor={`me-plan-${m.id}`}>
+            <select id={`me-plan-${m.id}`} value={plan} onChange={(e) => setPlan(e.target.value)}>
+              {!viaStripe ? <option value="">{a('noPlan')}</option> : null}
+              {site.plans.map((p) => <option key={p} value={p}>{t(PLAN_KEY[p])}</option>)}
+            </select>
+          </Field>
+          {!viaStripe && plan ? <Field label={a('validUntil')} htmlFor={`me-until-${m.id}`}><input id={`me-until-${m.id}`} type="date" min={plus(1)} value={until} onChange={(e) => setUntil(e.target.value)} /></Field> : null}
+        </div>
+        <div className="row gap wrap">
+          {plan ? <Button small kind="primary" busy={busy === 'plan'} disabled={viaStripe && plan === m.plan} onClick={applyPlan}>{a('applyPlan')}</Button> : null}
+          {viaStripe && !m.cancelAtPeriodEnd ? <Button small kind="ghost" busy={busy === 'end'} onClick={() => run('end', () => api.post(`/v1/admin/members/${m.id}/plan`, { plan: null }))}>{a('cancelStripe')}</Button> : null}
+          {!viaStripe && live ? <Button small kind="danger" busy={busy === 'end'} onClick={() => run('end', () => api.post(`/v1/admin/members/${m.id}/plan`, { plan: null }))}>{a('endNow')}</Button> : null}
+        </div>
+      </div>
+      {error ? <Notice tone="bad">{error}</Notice> : null}
+      <Button kind="ghost" small onClick={onDone}>{a('close')}</Button>
+    </div>
+  );
+}
+
 function Members() {
   const a = useA();
   const { lang, t } = useApp();
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
+  const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
   const { data, error, reload } = useData(() => api.get<any[]>(`/v1/admin/members${query ? `?q=${encodeURIComponent(query)}` : ''}`), [query]);
   return (
     <>
-      <form className="row gap" onSubmit={(e) => { e.preventDefault(); setQuery(q); }}>
-        <input aria-label={a('search')} placeholder={a('search')} value={q} onChange={(e) => setQ(e.target.value)} className="grow" />
-        <Button type="submit">{t('ppCheck')}</Button>
-      </form>
+      <div className="row gap wrap">
+        <form className="row gap grow" onSubmit={(e) => { e.preventDefault(); setQuery(q); }}>
+          <input aria-label={a('search')} placeholder={a('search')} value={q} onChange={(e) => setQ(e.target.value)} className="grow" />
+          <Button type="submit">{t('ppCheck')}</Button>
+        </form>
+        {!adding ? <Button kind="primary" onClick={() => setAdding(true)}>+ {a('addMember')}</Button> : null}
+      </div>
+      {adding ? <MemberForm onDone={() => { setAdding(false); reload(); }} /> : null}
       {error ? <ErrorBox error={error} /> : !data ? <Loading /> : (
         <div className="table-wrap">
           <table>
-            <thead><tr><th>#</th><th>{a('name')}</th><th>{a('phone')}</th><th>{a('car')}</th><th>{a('plan')}</th><th>{a('paidUntil')}</th><th>{a('visits')}</th><th>{a('saved')}</th><th /></tr></thead>
+            <thead><tr><th>#</th><th>{a('fullName')}</th><th>{a('phone')}</th><th>{a('car')}</th><th>{a('plan')}</th><th>{a('paidUntil')}</th><th>{a('visits')}</th><th>{a('saved')}</th><th /></tr></thead>
             <tbody>
               {data.map((m) => (
-                <tr key={m.id} className={m.blocked ? 'muted' : ''}>
-                  <td className="mono">{m.memberNo}</td>
-                  <td>{m.name ?? '—'}<div className="small muted">{m.email} {m.city}</div></td>
-                  <td>{m.phone}</td>
-                  <td className="small">{m.carPlate ? `${m.carMake} ${m.carModel} ${m.carYear} · ${m.carEngine} · ${m.carPlate}` : '—'}<div><CarEdit m={m} reload={reload} /></div></td>
-                  <td>{m.plan ? `${t(PLAN_KEY[m.plan as 'basic'])}${m.months > 1 ? ` · ${m.months}m${m.renewMonthly ? '→1m' : ''}` : ''} · ${m.status}${m.cancelAtPeriodEnd ? ' ↓' : ''}` : '—'}</td>
-                  <td>{dateText(m.paidUntil, lang)}</td>
-                  <td>{m.visits}</td>
-                  <td>{money(m.savedCents, lang)}</td>
-                  <td><button className="linklike" onClick={() => api.post(`/v1/admin/members/${m.id}/block`, { blocked: !m.blocked }).then(reload)}>{m.blocked ? a('unblock') : a('block')}</button></td>
-                </tr>
+                <Fragment key={m.id}>
+                  <tr className={m.blocked ? 'muted' : ''}>
+                    <td className="mono">{m.memberNo}</td>
+                    <td>{m.name ?? '—'}<div className="small muted">{m.email} {m.city}</div></td>
+                    <td>{m.phone}</td>
+                    <td className="small">{m.carPlate ? `${m.carMake} ${m.carModel} ${m.carYear} · ${m.carEngine} · ${m.carPlate}` : '—'}<div><CarEdit m={m} reload={reload} /></div></td>
+                    <td>{m.plan ? `${t(PLAN_KEY[m.plan as 'basic'])}${m.months > 1 ? ` · ${m.months}m${m.renewMonthly ? '→1m' : ''}` : ''} · ${m.status}${m.cancelAtPeriodEnd ? ' ↓' : ''}${m.manual ? ` · ${a('manualTag')}` : ''}` : '—'}</td>
+                    <td>{dateText(m.paidUntil, lang)}</td>
+                    <td>{m.visits}</td>
+                    <td>{money(m.savedCents, lang)}</td>
+                    <td className="nowrap">
+                      <button className="linklike" onClick={() => setEditing(editing === m.id ? null : m.id)}>{a('edit')}</button>
+                      {' · '}
+                      <button className="linklike" onClick={() => api.post(`/v1/admin/members/${m.id}/block`, { blocked: !m.blocked }).then(reload)}>{m.blocked ? a('unblock') : a('block')}</button>
+                    </td>
+                  </tr>
+                  {editing === m.id ? (
+                    <tr><td colSpan={9}><MemberEditor m={m} onDone={() => { setEditing(null); reload(); }} /></td></tr>
+                  ) : null}
+                </Fragment>
               ))}
             </tbody>
           </table>

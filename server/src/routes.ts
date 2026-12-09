@@ -11,6 +11,7 @@ import * as edits from './services/partner-edits.js';
 import * as membership from './services/membership.js';
 import * as partners from './services/partners.js';
 import * as upsell from './services/upsell.js';
+import * as adminMembers from './services/admin-members.js';
 import * as users from './services/users.js';
 
 const limited = (l: RateLimiter, key: string) => {
@@ -135,6 +136,9 @@ export function buildRouter(ctx: Ctx): Router {
   }, admin);
   r.post('/v1/admin/partners/:id/staff/remove', async (q) => partners.removeStaff(ctx, q.params.id!, parse(z.object({ phone: z.string().max(30) }), q.body).phone), admin);
   r.get('/v1/admin/members', async (q) => help.adminMembers(ctx, q.query.get('q')), admin);
+  r.post('/v1/admin/members', async (q) => adminMembers.adminCreateMember(ctx, parse(adminMembers.adminMemberSchema, q.body)), admin);
+  r.patch('/v1/admin/members/:id', async (q) => adminMembers.adminUpdateMember(ctx, q.params.id!, parse(adminMembers.adminProfileSchema, q.body)), admin);
+  r.post('/v1/admin/members/:id/plan', async (q) => adminMembers.adminSetPlan(ctx, q.params.id!, parse(adminMembers.adminPlanSchema, q.body)), admin);
   r.post('/v1/admin/members/:id/block', async (q) => help.adminSetBlocked(ctx, q.params.id!, parse(z.object({ blocked: z.boolean() }), q.body).blocked), admin);
   r.get('/v1/admin/requests', async (q) => help.adminRequests(ctx, q.query.get('status')), admin);
   r.patch('/v1/admin/requests/:id', async (q) => help.adminUpdateRequest(ctx, q.params.id!, parse(help.requestEditSchema, q.body)), admin);

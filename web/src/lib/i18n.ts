@@ -33,6 +33,7 @@ export function list<K extends keyof Dict>(lang: Lang, key: K): Dict[K] {
 
 const ERR: Record<Lang, Record<string, string>> = {
   en: {
+    phone_taken: 'This phone already has an account.', bad_phone: 'Enter a Canadian mobile number, 10 digits.', until_required: 'Choose until when the membership is valid.', date_past: 'Choose a date in the future.', stripe_dates: 'This member pays by card: the date follows their Stripe payments.',
     plan_unavailable: 'This plan is not offered.',
     car_change_too_soon: 'You can change your car once every 6 months. Write to us if it is urgent.',
     guest_not_in_plan: 'Guest visits come with the Standard plan.',
@@ -58,6 +59,7 @@ const ERR: Record<Lang, Record<string, string>> = {
     internal_error: 'Something went wrong on our side. Try again in a few minutes.',
   },
   uk: {
+    phone_taken: 'Цей телефон уже має акаунт.', bad_phone: 'Введіть канадський мобільний номер, 10 цифр.', until_required: 'Вкажіть, до якої дати діє членство.', date_past: 'Оберіть дату в майбутньому.', stripe_dates: 'Учасник платить карткою: дата залежить від оплат у Stripe.',
     plan_unavailable: 'Цей тариф недоступний.',
     car_change_too_soon: 'Змінити машину можна раз на 6 місяців. Якщо терміново — напишіть нам.',
     guest_not_in_plan: 'Гостьові візити доступні на тарифі Стандарт.',
@@ -83,6 +85,7 @@ const ERR: Record<Lang, Record<string, string>> = {
     internal_error: 'Щось пішло не так на нашому боці. Спробуйте за кілька хвилин.',
   },
   ru: {
+    phone_taken: 'На этот телефон уже есть аккаунт.', bad_phone: 'Введите канадский мобильный номер, 10 цифр.', until_required: 'Укажите, до какой даты действует членство.', date_past: 'Выберите дату в будущем.', stripe_dates: 'Участник платит картой: дата зависит от оплат в Stripe.',
     plan_unavailable: 'Этот тариф недоступен.',
     car_change_too_soon: 'Сменить машину можно раз в 6 месяцев. Если срочно — напишите нам.',
     guest_not_in_plan: 'Гостевые визиты доступны на тарифе Стандарт.',
@@ -108,6 +111,7 @@ const ERR: Record<Lang, Record<string, string>> = {
     internal_error: 'Что-то пошло не так на нашей стороне. Попробуйте через несколько минут.',
   },
   fr: {
+    phone_taken: 'Ce numéro a déjà un compte.', bad_phone: 'Entrez un numéro de cellulaire canadien, 10 chiffres.', until_required: 'Choisissez jusqu’à quand l’adhésion est valide.', date_past: 'Choisissez une date future.', stripe_dates: 'Ce membre paie par carte : la date suit ses paiements Stripe.',
     plan_unavailable: 'Ce forfait n’est pas offert.',
     car_change_too_soon: 'Vous pouvez changer d’auto une fois tous les 6 mois. Écrivez-nous si c’est urgent.',
     guest_not_in_plan: 'Les visites invitées viennent avec le forfait Standard.',

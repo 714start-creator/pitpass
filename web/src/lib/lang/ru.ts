@@ -336,6 +336,8 @@ export const ru: Dict = {
   ppRecorded: 'Визит записан: {before} → {paid} (−{discount}%, участник экономит {saved}).',
   ppNotePh: 'например, замена передних тормозных колодок',
   ppToPay: 'К оплате: {paid}',
+  manualUntil: 'Действует до {date}',
+  manualNote: 'Членство оформлено нашей командой. Чтобы продлить его или сменить тариф, напишите нам.',
   heroMember: 'У вас тариф {plan}',
   paidUntil: 'оплачено до {date}',
   heroUpgrade: 'До {max}% на Стандарте',

@@ -349,6 +349,8 @@ export const en = {
   ppRecorded: 'Visit recorded: {before} → {paid} (−{discount}%, member saves {saved}).',
   ppNotePh: 'e.g. front brake pads replaced',
   ppToPay: 'To pay: {paid}',
+  manualUntil: 'Valid until {date}',
+  manualNote: 'Your membership was set up by our team. To extend it or change the plan, write to us.',
   heroMember: 'You are a {plan} member',
   paidUntil: 'paid until {date}',
   heroUpgrade: 'Up to {max}% with Standard',

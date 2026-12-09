@@ -11,7 +11,7 @@ export function Home() {
   const s = site.stats;
   // a member sees their card and, on Basic, the step up; everyone else is invited to choose a plan
   const m = me?.membership?.active ? me.membership : null;
-  const canUpgrade = m?.plan === 'basic' && site.plans.includes('standard');
+  const canUpgrade = m?.plan === 'basic' && !m.manual && site.plans.includes('standard');
   return (
     <div className="home">
       <section className="hero">
