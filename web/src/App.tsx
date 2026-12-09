@@ -20,6 +20,7 @@ const TestCheckout = named(() => import('./pages/Account'), 'TestCheckout');
 const PartnerPortal = named(() => import('./pages/PartnerPortal'), 'PartnerPortal');
 const VerifyLanding = named(() => import('./pages/PartnerPortal'), 'VerifyLanding');
 const Admin = named(() => import('./pages/Admin'), 'Admin');
+const Unsubscribe = named(() => import('./pages/Unsubscribe'), 'Unsubscribe');
 
 type Route = [string, (p: Record<string, string>) => ReactNode];
 const ROUTES: Route[] = [
@@ -41,6 +42,7 @@ const ROUTES: Route[] = [
   ['/checkout/test', () => <TestCheckout />],
   ['/partner', () => <PartnerPortal />],
   ['/v/:code', (p) => <VerifyLanding code={p.code!} />],
+  ['/unsubscribe', () => <Unsubscribe />],
   ['/admin', () => <Admin tab="overview" />],
   ['/admin/:tab', (p) => <Admin tab={p.tab!} />],
 ];

@@ -10,6 +10,7 @@ import * as help from './services/help.js';
 import * as edits from './services/partner-edits.js';
 import * as membership from './services/membership.js';
 import * as partners from './services/partners.js';
+import * as upsell from './services/upsell.js';
 import * as users from './services/users.js';
 
 const limited = (l: RateLimiter, key: string) => {
@@ -60,6 +61,11 @@ export function buildRouter(ctx: Ctx): Router {
 
   r.get('/v1/me', async (q) => users.getMe(ctx, uid(q)));
   r.patch('/v1/me', async (q) => users.updateProfile(ctx, uid(q), parse(users.profileSchema, q.body)));
+  // the "stop these offers" link in upgrade emails; works without signing in
+  r.post('/v1/unsubscribe', async (q) => {
+    const b = parse(z.object({ u: z.string().max(40), s: z.string().max(40) }), q.body);
+    return upsell.unsubscribe(ctx, b.u, b.s);
+  }, { access: 'public' });
 
   // ---------------------------------------------------------------- membership
   const lang = z.enum(LANG_CODES).default('en');

@@ -209,6 +209,7 @@ function Profile({ want }: { want: { plan: Plan; months: Term; renewMonthly: boo
   const { t, me, lang, site, refreshMe, toast } = useApp();
   const [f, setF] = useState({ name: me!.name ?? '', email: me!.email ?? '', city: me!.city ?? '' });
   const [terms, setTerms] = useState(me!.termsAccepted);
+  const [offers, setOffers] = useState(me!.offers);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errs, setErrs] = useState<Record<string, string>>({});
@@ -223,7 +224,7 @@ function Profile({ want }: { want: { plan: Plan; months: Term; renewMonthly: boo
     setError(null);
     setErrs({});
     try {
-      await api.patch<Me>('/v1/me', { name: f.name, email: f.email, ...(f.city ? { city: f.city } : {}), ...(terms && !me!.termsAccepted ? { acceptTerms: true } : {}) });
+      await api.patch<Me>('/v1/me', { name: f.name, email: f.email, ...(f.city ? { city: f.city } : {}), ...(terms && !me!.termsAccepted ? { acceptTerms: true } : {}), ...(offers !== me!.offers ? { offers } : {}) });
       const fresh = await refreshMe();
       if (want && fresh && !fresh.missing.length) {
         const r = await api.post<{ url: string }>('/v1/membership/checkout', { plan: want.plan, months: want.months, renewMonthly: want.renewMonthly, lang });
@@ -266,6 +267,12 @@ function Profile({ want }: { want: { plan: Plan; months: Term; renewMonthly: boo
               : part === '\u0001' ? <a key={i} href="/privacy" target="_blank" rel="noopener">{t('privacy')}</a>
               : part)}
           </span>
+        </label>
+      ) : null}
+      {me!.membership?.active && me!.membership.plan === 'basic' ? (
+        <label className="check">
+          <input type="checkbox" checked={offers} onChange={(e) => setOffers(e.target.checked)} />
+          <span>{t('offersLabel')}</span>
         </label>
       ) : null}
       {error ? <Notice tone="bad">{error}</Notice> : null}

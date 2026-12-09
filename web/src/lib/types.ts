@@ -65,6 +65,8 @@ export interface Me {
   memberNo: string;
   isAdmin: boolean;
   termsAccepted: boolean;
+  /** upgrade offers by email */
+  offers: boolean;
   membership: Membership | null;
   car: Car | null;
   /** what is still needed before checkout: name, email, city, terms, car */

@@ -21,6 +21,7 @@ export interface UserRow {
   city: string | null;
   stripe_customer_id: string | null;
   terms_accepted_at: string | null;
+  offers_opt_out: boolean;
   created_at: string;
 }
 
@@ -93,6 +94,7 @@ export async function getMe(ctx: Ctx, userId: string) {
     memberNo: u.member_no,
     isAdmin: u.is_admin,
     termsAccepted: u.terms_accepted_at !== null,
+    offers: !u.offers_opt_out,
     membership: m ? membershipDto(m, ctx.now()) : null,
     car: car ? carDto(car, ctx.now(), ctx.cfg.carChangeDays) : null,
     missing: await missingForCheckout(ctx, u),
@@ -107,14 +109,17 @@ export const profileSchema = z.object({
   lang: z.enum(LANG_CODES).optional(),
   city: z.string().trim().max(60).refine((c) => CITIES.some((x) => x.name === c), 'Choose a city from the list').optional(),
   acceptTerms: z.literal(true).optional(),
+  /** upgrade offers by email (every 2 months on Basic) */
+  offers: z.boolean().optional(),
 });
 
 export async function updateProfile(ctx: Ctx, userId: string, p: z.infer<typeof profileSchema>) {
   await ctx.db.query(
     `UPDATE users SET name = coalesce($2, name), email = coalesce($3, email), lang = coalesce($4, lang), city = coalesce($5, city),
-       terms_accepted_at = CASE WHEN $6 AND terms_accepted_at IS NULL THEN now() ELSE terms_accepted_at END
+       terms_accepted_at = CASE WHEN $6 AND terms_accepted_at IS NULL THEN now() ELSE terms_accepted_at END,
+       offers_opt_out = coalesce(NOT $7::boolean, offers_opt_out)
      WHERE id = $1`,
-    [userId, p.name ?? null, p.email?.toLowerCase() ?? null, p.lang ?? null, p.city ?? null, p.acceptTerms === true],
+    [userId, p.name ?? null, p.email?.toLowerCase() ?? null, p.lang ?? null, p.city ?? null, p.acceptTerms === true, p.offers ?? null],
   );
   return getMe(ctx, userId);
 }
