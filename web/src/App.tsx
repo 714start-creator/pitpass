@@ -94,7 +94,7 @@ function Header() {
           {me ? (
             <>
               {me.membership?.active ? <Link to="/card" className="btn small primary">{t('navCard')}</Link> : null}
-              <Link to="/account" className="btn small">{me.name?.split(' ')[0] || t('navAccount')}</Link>
+              <Link to="/account" className="btn small acct">{me.name?.split(' ')[0] || t('navAccount')}</Link>
             </>
           ) : (
             <Link to="/sign-in" className="btn small primary">{t('signIn')}</Link>

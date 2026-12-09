@@ -72,9 +72,15 @@ p { margin: 0 0 10px; }
   .nav a { padding: 12px; border-radius: 10px; }
 }
 
-@media (max-width: 400px) { .head-inner { gap: 10px; } .head-tools { gap: 6px; } .logo-word { display: none; } }
+/* the header must never push the menu button off screen: the brand gives way first */
+.brand { min-width: 30px; overflow: hidden; flex-shrink: 1; }
+.logo-mark { flex: none; }
+.head-tools { flex-shrink: 0; }
+.head-tools .btn.acct { max-width: 120px; overflow: hidden; text-overflow: ellipsis; display: inline-block; }
+@media (max-width: 520px) { .head-inner { gap: 10px; } .head-tools { gap: 6px; } .logo-word { display: none; } }
+@media (max-width: 440px) { .head-tools .btn.acct { max-width: 80px; } .lang-pill > svg:first-child { display: none; } }
 @media (max-width: 370px) { .lang-pill > svg:first-child { display: none; } .head-tools .btn.small { padding-left: 11px; padding-right: 11px; } }
-@media (max-width: 340px) { .head-tools .btn.small { font-size: 13px; padding-left: 8px; padding-right: 8px; } .lang-pill { padding: 6px 6px 6px 8px; } .head-inner { gap: 6px; } }
+@media (max-width: 340px) { .head-tools .btn.acct { max-width: 58px; } .head-tools .btn.small { font-size: 13px; padding-left: 8px; padding-right: 8px; } .lang-pill { padding: 6px 6px 6px 8px; } .head-inner { gap: 6px; } }
 
 /* layout */
 .main { flex: 1; width: 100%; max-width: 1180px; margin: 0 auto; padding: 28px max(18px, env(safe-area-inset-left)) 64px; }
