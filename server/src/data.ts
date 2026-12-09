@@ -10,6 +10,7 @@ export const CATEGORIES = [
   'towing', // towing and roadside help
   'driving_school',
   'insurance', // insurance brokers
+  'lawyer', // accident / injury lawyers (адвокат по ДТП)
   'car_buying', // car selection, pre-purchase inspection, dealers
   'parts', // parts stores, wreckers
   'electrical', // auto electrics, diagnostics, remote starters, audio

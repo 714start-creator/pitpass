@@ -418,6 +418,7 @@ export const uk: Dict = {
   cat_towing: 'Евакуатор і допомога',
   cat_driving_school: 'Уроки водіння',
   cat_insurance: 'Страхування',
+  cat_lawyer: 'Адвокат з ДТП',
   cat_car_buying: 'Купівля авто',
   cat_parts: 'Запчастини',
   cat_electrical: 'Автоелектрика й аудіо',

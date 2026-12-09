@@ -418,6 +418,7 @@ export const fr: Dict = {
   cat_towing: 'Remorquage et assistance',
   cat_driving_school: 'Cours de conduite',
   cat_insurance: 'Assurance',
+  cat_lawyer: 'Avocat en accidents de la route',
   cat_car_buying: 'Achat d’une auto',
   cat_parts: 'Pièces',
   cat_electrical: 'Électricité et audio',

@@ -433,6 +433,7 @@ export const en = {
   cat_towing: 'Towing & roadside',
   cat_driving_school: 'Driving lessons',
   cat_insurance: 'Insurance',
+  cat_lawyer: 'Accident lawyer',
   cat_car_buying: 'Buying a car',
   cat_parts: 'Parts',
   cat_electrical: 'Electrics & audio',

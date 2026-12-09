@@ -13,7 +13,7 @@ export const DEFAULT_SITE: SiteConfig = {
   },
   discountMax: { basic: 10, standard: 20, premium: 40 },
   guestPlans: ['standard', 'premium'],
-  categories: ['repair', 'tires', 'body', 'glass', 'detailing', 'tinting', 'towing', 'driving_school', 'insurance', 'car_buying', 'parts', 'electrical', 'upholstery', 'other'],
+  categories: ['repair', 'tires', 'body', 'glass', 'detailing', 'tinting', 'towing', 'driving_school', 'insurance', 'lawyer', 'car_buying', 'parts', 'electrical', 'upholstery', 'other'],
   cities: [
     { slug: 'edmonton', name: 'Edmonton', province: 'AB' },
     { slug: 'calgary', name: 'Calgary', province: 'AB' },

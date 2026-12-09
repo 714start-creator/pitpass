@@ -131,6 +131,7 @@ export const CATEGORY_ICON: Record<string, string> = {
   towing: 'M2 15V9h7l2 3h4V7h2v5h3l2 3v2h-2a2 2 0 0 1-4 0H8a2 2 0 0 1-4 0H2v-2Z',
   driving_school: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 3a6 6 0 0 1 5.7 4H6.3A6 6 0 0 1 12 6Zm-1 13a6 6 0 0 1-5-6l5 2v4Zm2 0v-4l5-2a6 6 0 0 1-5 6Z',
   insurance: 'M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5l-8-3Zm-1 14-4-4 1.4-1.4L11 13.2l4.6-4.6L17 10l-6 6Z',
+  lawyer: 'M11 3h2v2h6l-3 7a3 3 0 0 0 6 0l-3-7V7h-6v12h4v2H7v-2h4V7H5v.5L8 12a3 3 0 0 1-6 0l3-7h6V3Zm-6 5.6L3.4 12h3.2L5 8.6Zm14 0L17.4 12h3.2L19 8.6Z',
   car_buying: 'M3 13l2-5h10l2 5h2a2 2 0 0 1 2 2v2h-2a2 2 0 0 1-4 0H9a2 2 0 0 1-4 0H3v-4Zm16-9h2v2h2v2h-2v2h-2V8h-2V6h2V4Z',
   parts: 'M12 2l2 3 3.5-.5.5 3.5 3 2-2 3 .5 3.5-3.5.5-2 3-3-2-3 2-2-3L2.5 16l.5-3.5-2-3 3-2L4.5 4 8 4.5 10 2h2Zm0 6a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z',
   electrical: 'M13 2 4 14h6l-1 8 9-12h-6l1-8Z',
