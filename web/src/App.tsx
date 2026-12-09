@@ -88,7 +88,6 @@ function Header() {
           {nav.map(([to, label]) => (
             <Link key={to} to={to} className={on(to) ? 'on' : ''} aria-current={on(to) ? 'page' : undefined} onClick={() => setOpen(false)}>{label}</Link>
           ))}
-          <div className="nav-lang"><LangSelect id="lang-menu" /></div>
         </nav>
         <div className="head-tools">
           <LangSelect id="lang-head" />

@@ -59,17 +59,22 @@ p { margin: 0 0 10px; }
 .nav a:hover { background: var(--chip); color: var(--ink); }
 .nav a.on { background: var(--ink); color: var(--bg); }
 .head-tools { display: flex; align-items: center; gap: 8px; margin-left: auto; }
-.lang-select select { appearance: none; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 99px; padding: 7px 12px; font: 600 13px var(--f-body); cursor: pointer; }
-.btn.burger, .nav-lang { display: none; }
+.lang-select { position: relative; flex: none; }
+.lang-pill { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 99px; padding: 6px 8px 6px 10px; font: 700 13px var(--f-body); line-height: 1; }
+.lang-select select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
+.lang-select:focus-within .lang-pill { outline: 2px solid var(--accent, #ff5a1f); outline-offset: 2px; }
+.btn.burger { display: none; }
 .btn svg { flex: none; }
 @media (max-width: 900px) {
   .btn.burger { display: inline-flex; }
-  .head-tools .lang-select { display: none; }
   .nav { display: none; position: absolute; top: 100%; left: 0; right: 0; background: var(--panel); border-bottom: 1px solid var(--line); flex-direction: column; padding: 10px 16px 16px; box-shadow: 0 14px 30px rgba(0,0,0,.08); }
   .nav.open { display: flex; }
   .nav a { padding: 12px; border-radius: 10px; }
-  .nav-lang { display: block; padding: 8px 12px 0; }
 }
+
+@media (max-width: 400px) { .head-inner { gap: 10px; } .head-tools { gap: 6px; } .logo-word { display: none; } }
+@media (max-width: 370px) { .lang-pill > svg:first-child { display: none; } .head-tools .btn.small { padding-left: 11px; padding-right: 11px; } }
+@media (max-width: 340px) { .head-tools .btn.small { font-size: 13px; padding-left: 8px; padding-right: 8px; } .lang-pill { padding: 6px 6px 6px 8px; } .head-inner { gap: 6px; } }
 
 /* layout */
 .main { flex: 1; width: 100%; max-width: 1180px; margin: 0 auto; padding: 28px max(18px, env(safe-area-inset-left)) 64px; }
