@@ -20,6 +20,7 @@ const A = {
     ownerPhone: 'Owner’s mobile (partner page sign-in)', ownerName: 'Owner’s name', publishNow: 'Publish in the catalog right away', pendingDiscounts: 'Discount cuts to approve',
     pendingCut: 'Asks to lower the discount', approveCut: 'Approve', rejectCut: 'Reject', history: 'History', noHistory: 'No changes yet.', byAdmin: 'admin', car: 'Car', editCar: 'Change car', guest: 'guest',
     st_applied: 'applied', st_approved: 'approved', st_waiting: 'waiting',
+    bookings: 'Visit requests', date: 'Date', slots: 'Days', agreed: 'Agreed', bk_new: 'waiting', bk_confirmed: 'agreed', bk_declined: 'declined', bk_cancelled: 'cancelled',
     addMember: 'Add member', fullName: 'Full name', mobile: 'Mobile', lang: 'Language', noPlan: 'No membership', validUntil: 'Valid until',
     carOptional: 'Car (optional)', make: 'Make', model: 'Model', year: 'Year', engine: 'Engine', plate: 'Plate', memberAdded: 'Member added',
     profile: 'Profile', membership: 'Membership', viaStripe: 'Pays by card through Stripe. A plan change is made in Stripe: Stripe recalculates the price and charges or credits the member’s card.',
@@ -39,6 +40,7 @@ const A = {
     ownerPhone: 'Мобильный владельца (вход на страницу партнёра)', ownerName: 'Имя владельца', publishNow: 'Сразу опубликовать в каталоге', pendingDiscounts: 'Снижения скидок на одобрение',
     pendingCut: 'Просит снизить скидку', approveCut: 'Одобрить', rejectCut: 'Отклонить', history: 'История', noHistory: 'Изменений пока нет.', byAdmin: 'админ', car: 'Машина', editCar: 'Сменить машину', guest: 'гость',
     st_applied: 'применено', st_approved: 'одобрено', st_waiting: 'ждёт',
+    bookings: 'Заявки на визит', date: 'Дата', slots: 'Дни', agreed: 'Согласовано', bk_new: 'ждёт', bk_confirmed: 'согласовано', bk_declined: 'отказ', bk_cancelled: 'отменена',
     addMember: 'Добавить участника', fullName: 'Имя и фамилия', mobile: 'Мобильный', lang: 'Язык', noPlan: 'Без членства', validUntil: 'Действует до',
     carOptional: 'Машина (необязательно)', make: 'Марка', model: 'Модель', year: 'Год', engine: 'Двигатель', plate: 'Номер', memberAdded: 'Участник добавлен',
     profile: 'Профиль', membership: 'Членство', viaStripe: 'Платит картой через Stripe. Тариф меняется в Stripe: он пересчитает цену и спишет разницу с карты участника или зачтёт её.',
@@ -55,7 +57,7 @@ const useA = () => {
 const LANGS = [['en', 'English'], ['uk', 'Українська'], ['ru', 'Русский'], ['fr', 'Français']] as const;
 const plus = (days: number) => new Date(Date.now() + days * 86400_000).toLocaleDateString('en-CA', { timeZone: 'America/Edmonton' });
 
-const TABS = ['overview', 'partners', 'members', 'requests', 'visits', 'messages'] as const;
+const TABS = ['overview', 'partners', 'members', 'bookings', 'requests', 'visits', 'messages'] as const;
 
 export function Admin({ tab }: { tab: string }) {
   return <RequireAuth><AdminInner tab={tab} /></RequireAuth>;
@@ -72,7 +74,7 @@ function AdminInner({ tab }: { tab: string }) {
       <nav className="tabs" aria-label="Admin">
         {TABS.map((x) => <Link key={x} to={x === 'overview' ? '/admin' : `/admin/${x}`} className={x === current ? 'on' : ''}>{a(x)}</Link>)}
       </nav>
-      {current === 'overview' ? <Overview /> : current === 'partners' ? <Partners /> : current === 'members' ? <Members /> : current === 'requests' ? <Requests /> : current === 'visits' ? <Visits /> : <Messages />}
+      {current === 'overview' ? <Overview /> : current === 'partners' ? <Partners /> : current === 'members' ? <Members /> : current === 'requests' ? <Requests /> : current === 'bookings' ? <Bookings /> : current === 'visits' ? <Visits /> : <Messages />}
     </div>
   );
 }
@@ -535,6 +537,36 @@ function Members() {
         </div>
       )}
     </>
+  );
+}
+
+function Bookings() {
+  const a = useA();
+  const { lang } = useApp();
+  const { data, error } = useData(() => api.get<any[]>('/v1/admin/bookings'), []);
+  if (error) return <ErrorBox error={error} />;
+  if (!data) return <Loading />;
+  if (!data.length) return <p className="muted">{a('empty')}</p>;
+  const loc = lang === 'en' ? 'en-CA' : lang;
+  const slot = (s: any) => `${new Date(`${s.date}T12:00:00Z`).toLocaleDateString(loc, { day: 'numeric', month: 'short', timeZone: 'UTC' })} ${s.part === 'am' ? '☀' : '☾'}`;
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead><tr><th>{a('date')}</th><th>{a('member')}</th><th>{a('partners')}</th><th>{a('slots')}</th><th>{a('lang')}</th><th>{a('status')}</th></tr></thead>
+        <tbody>
+          {data.map((b) => (
+            <tr key={b.id}>
+              <td className="small">{dateTimeText(b.createdAt, lang)}</td>
+              <td>{b.name ?? '—'}<div className="small muted">{b.phone} · {b.memberNo}</div>{b.note ? <div className="small">“{b.note}”</div> : null}</td>
+              <td>{b.partner}</td>
+              <td className="small">{b.slots.map((s: any, i: number) => <div key={i} className={b.chosen === i ? 'ok' : ''}>{slot(s)}{b.chosen === i ? ` ✓ ${a('agreed')}` : ''}</div>)}</td>
+              <td>{b.lang}</td>
+              <td><span className={`tag st-${b.status}`}>{a(`bk_${b.status}` as AK)}</span></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

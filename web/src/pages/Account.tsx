@@ -38,12 +38,20 @@ function AccountInner() {
   return (
     <div className="page account">
       <PageHead title={t('accountTitle')} />
+      {m?.active ? (
+        <div className="actions account-top">
+          <Link to="/help" className="btn help-btn">{t('helpTitle')}</Link>
+          <Link to="/card" className="btn">{t('openCard')}</Link>
+          <Link to="/partners" className="btn ghost">{t('bookBtn')} →</Link>
+        </div>
+      ) : null}
       {welcome ? <Notice tone="ok">{waiting ? t('welcome') : t('welcomeActive')}</Notice> : null}
       {portal ? <Notice tone="info">{t('portalTest')}</Notice> : null}
       <div className="split">
         <div className="stack">
           <MembershipBlock />
           {m?.active ? <GuestBlock /> : null}
+          {m ? <Bookings /> : null}
           {m ? <Visits /> : null}
         </div>
         <div className="stack">
@@ -177,6 +185,53 @@ function MembershipBlock() {
         <button className="linklike danger" onClick={() => setConfirm({ kind: 'cancel' })}>{t('cancelMembership')}</button>
       )}
       {error ? <ErrorBox error={error} /> : null}
+    </section>
+  );
+}
+
+function Bookings() {
+  const { t, lang } = useApp();
+  const { data, error, reload } = useData(() => api.get<any[]>('/v1/bookings'), []);
+  const [busy, setBusy] = useState<string | null>(null);
+  const loc = lang === 'en' ? 'en-CA' : lang === 'fr' ? 'fr-CA' : lang;
+  const slotText = (s: { date: string; part: 'am' | 'pm' }) =>
+    `${new Date(`${s.date}T12:00:00Z`).toLocaleDateString(loc, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })}, ${t(s.part === 'am' ? 'bookAmShort' : 'bookPmShort')}`;
+  const cancel = async (id: string) => {
+    setBusy(id);
+    try {
+      await api.post(`/v1/bookings/${id}/cancel`);
+      reload();
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <section className="card" id="bookings">
+      <h2 className="h3">{t('bookMine')}</h2>
+      {error ? <ErrorBox error={error} /> : !data ? <Loading /> : !data.length ? (
+        <p className="muted">{t('bookNone')} <Link to="/partners">{t('bookBtn')} →</Link></p>
+      ) : (
+        <div className="stack">
+          {data.map((b) => (
+            <div key={b.id} className="booking">
+              <div className="row between wrap">
+                <Link to={`/partners/${b.partner.slug}`}><strong>{b.partner.name}</strong></Link>
+                <span className={`tag st-${b.status}`}>{t(`bk_${b.status}` as Key)}</span>
+              </div>
+              {b.status === 'confirmed' && b.chosen !== null ? (
+                <p className="ok"><strong>{t('bookAgreed', { slot: slotText(b.slots[b.chosen]) })}</strong></p>
+              ) : (
+                <p className="small">{b.slots.map(slotText).join(' · ')}</p>
+              )}
+              {b.partnerNote ? <p className="small">{b.partnerNote}</p> : null}
+              {b.status === 'confirmed' && b.partner.address ? <p className="small muted">{b.partner.address}{b.partner.phone ? ` · ${b.partner.phone}` : ''}</p> : null}
+              {b.status === 'new' || b.status === 'confirmed' ? (
+                <div><Button small kind="ghost" busy={busy === b.id} onClick={() => cancel(b.id)}>{t('bookCancel')}</Button></div>
+              ) : null}
+            </div>
+          ))}
+        </div>
+      )}
     </section>
   );
 }

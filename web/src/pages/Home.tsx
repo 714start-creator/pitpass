@@ -27,6 +27,7 @@ export function Home() {
               </p>
               <div className="actions">
                 <Link to="/card" className="btn primary big">{t('navCard')}</Link>
+                <Link to="/help" className="btn big help-btn">{t('helpTitle')}</Link>
                 {canUpgrade
                   ? <Link to="/account?change=standard" className="btn big">{t('heroUpgrade', { max: site.discountMax.standard })}</Link>
                   : <Link to="/partners" className="btn big">{t('heroPartners')}</Link>}

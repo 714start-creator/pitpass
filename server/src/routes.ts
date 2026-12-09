@@ -12,6 +12,7 @@ import * as membership from './services/membership.js';
 import * as partners from './services/partners.js';
 import * as upsell from './services/upsell.js';
 import * as adminMembers from './services/admin-members.js';
+import * as bookings from './services/bookings.js';
 import * as users from './services/users.js';
 
 const limited = (l: RateLimiter, key: string) => {
@@ -62,6 +63,13 @@ export function buildRouter(ctx: Ctx): Router {
 
   r.get('/v1/me', async (q) => users.getMe(ctx, uid(q)));
   r.patch('/v1/me', async (q) => users.updateProfile(ctx, uid(q), parse(users.profileSchema, q.body)));
+  // visit requests to partners
+  r.get('/v1/bookings', async (q) => bookings.myBookings(ctx, uid(q)));
+  r.post('/v1/bookings', async (q) => {
+    limited(forms, q.ip);
+    return bookings.createBooking(ctx, uid(q), parse(bookings.bookingSchema, q.body));
+  });
+  r.post('/v1/bookings/:id/cancel', async (q) => bookings.cancelBooking(ctx, uid(q), q.params.id!));
   // the "stop these offers" link in upgrade emails; works without signing in
   r.post('/v1/unsubscribe', async (q) => {
     const b = parse(z.object({ u: z.string().max(40), s: z.string().max(40) }), q.body);
@@ -118,6 +126,8 @@ export function buildRouter(ctx: Ctx): Router {
     return partners.verifyMember(ctx, uid(q), q.params.pid!, parse(z.object({ code: z.string().max(200).optional(), memberNo: z.string().max(20).optional() }), q.body));
   });
   r.post('/v1/partner/:pid/visits', async (q) => partners.recordVisit(ctx, uid(q), q.params.pid!, parse(partners.redeemSchema, q.body)));
+  r.get('/v1/partner/:pid/bookings', async (q) => bookings.partnerBookings(ctx, uid(q), q.params.pid!));
+  r.post('/v1/partner/:pid/bookings/:id', async (q) => bookings.decideBooking(ctx, uid(q), q.params.pid!, q.params.id!, parse(bookings.bookingDecisionSchema, q.body)));
   r.patch('/v1/partner/:pid', async (q) => edits.editOwnPartner(ctx, uid(q), q.params.pid!, parse(edits.selfEditSchema, q.body)));
 
   // ---------------------------------------------------------------- admin
@@ -135,6 +145,7 @@ export function buildRouter(ctx: Ctx): Router {
     return { ok: true };
   }, admin);
   r.post('/v1/admin/partners/:id/staff/remove', async (q) => partners.removeStaff(ctx, q.params.id!, parse(z.object({ phone: z.string().max(30) }), q.body).phone), admin);
+  r.get('/v1/admin/bookings', async () => bookings.adminBookings(ctx), admin);
   r.get('/v1/admin/members', async (q) => help.adminMembers(ctx, q.query.get('q')), admin);
   r.post('/v1/admin/members', async (q) => adminMembers.adminCreateMember(ctx, parse(adminMembers.adminMemberSchema, q.body)), admin);
   r.patch('/v1/admin/members/:id', async (q) => adminMembers.adminUpdateMember(ctx, q.params.id!, parse(adminMembers.adminProfileSchema, q.body)), admin);

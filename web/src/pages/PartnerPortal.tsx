@@ -2,7 +2,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useApp } from '../lib/app';
 import { api, fieldErrors } from '../lib/api';
-import { errorText, type Key } from '../lib/i18n';
+import { errorText, type Key, type Lang } from '../lib/i18n';
 import { type Partner, type VerifyResult } from '../lib/types';
 import { Button, catKey, langKey, dateText, dateTimeText, ErrorBox, Field, Loading, money, Notice, PageHead, PlanBadge, PLAN_KEY, RequireAuth, useData } from '../lib/ui';
 
@@ -93,7 +93,82 @@ function PortalInner() {
           </div>
         </div>
       )}
+      {p.status === 'active' ? <PartnerBookings partnerId={pick.id} /> : null}
       <VisitList visits={data.visits} />
+    </div>
+  );
+}
+
+function PartnerBookings({ partnerId }: { partnerId: string }) {
+  const { t, lang } = useApp();
+  const { data, error, reload } = useData(() => api.get<any[]>(`/v1/partner/${partnerId}/bookings`), [partnerId]);
+  if (error) return <ErrorBox error={error} />;
+  if (!data) return null;
+  return (
+    <section className="card" id="bookings">
+      <h2 className="h3">{t('ppBookings')}{data.filter((b) => b.status === 'new').length ? ` (${data.filter((b) => b.status === 'new').length})` : ''}</h2>
+      {!data.length ? <p className="muted">{t('ppBookNone')}</p> : (
+        <div className="stack">{data.map((b) => <BookingItem key={b.id} b={b} partnerId={partnerId} lang={lang} onDone={reload} />)}</div>
+      )}
+    </section>
+  );
+}
+
+function BookingItem({ b, partnerId, lang, onDone }: { b: any; partnerId: string; lang: string; onDone: () => void }) {
+  const { t, toast } = useApp();
+  const [chosen, setChosen] = useState<number | null>(b.chosen);
+  const [note, setNote] = useState(b.partnerNote ?? '');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const loc = lang === 'en' ? 'en-CA' : lang === 'fr' ? 'fr-CA' : lang;
+  const slotText = (s: { date: string; part: 'am' | 'pm' }) =>
+    `${new Date(`${s.date}T12:00:00Z`).toLocaleDateString(loc, { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })}, ${t(s.part === 'am' ? 'bookAmShort' : 'bookPmShort')}`;
+  const phone = String(b.member.phone).replace(/^\+1(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3');
+  async function decide(status: 'confirmed' | 'declined') {
+    setBusy(status);
+    setError(null);
+    try {
+      await api.post(`/v1/partner/${partnerId}/bookings/${b.id}`, { status, chosen: status === 'confirmed' ? chosen ?? undefined : undefined, note: note.trim() || undefined });
+      toast(t('saved'));
+      onDone();
+    } catch (err) {
+      setError(errorText(lang as Lang, err));
+    } finally {
+      setBusy(null);
+    }
+  }
+  const open = b.status === 'new' || b.status === 'confirmed';
+  return (
+    <div className="booking">
+      <div className="row between wrap">
+        <strong>{b.member.name ?? b.member.memberNo}</strong>
+        <span className={`tag st-${b.status}`}>{b.status === 'new' ? t('ppBookNew') : t(`bk_${b.status}` as Key)}</span>
+      </div>
+      <p className="small">
+        <a href={`tel:${b.member.phone}`}>{phone}</a>{b.member.email ? <> · <a href={`mailto:${b.member.email}`}>{b.member.email}</a></> : null} · <span className="mono">{b.member.memberNo}</span>
+        {' · '}{t('ppBookLang')}: <strong>{t(langKey(b.lang))}</strong>
+      </p>
+      {b.car ? <p className="small">{b.car}</p> : null}
+      {b.note ? <p className="small">“{b.note}”</p> : null}
+      {open ? <p className="small muted">{t('ppBookCall')}</p> : null}
+      <div className="seg" role="radiogroup" aria-label={t('ppBookCall')}>
+        {b.slots.map((s: any, i: number) => (
+          <label key={i} className={`chip ${chosen === i ? 'on' : ''}`}>
+            <input type="radio" name={`bk-${b.id}`} disabled={!open} checked={chosen === i} onChange={() => setChosen(i)} />
+            {slotText(s)}
+          </label>
+        ))}
+      </div>
+      {open ? (
+        <>
+          <input aria-label={t('ppBookNote')} placeholder={t('ppBookNote')} value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} />
+          <div className="row gap wrap">
+            <Button small kind="primary" disabled={chosen === null} busy={busy === 'confirmed'} onClick={() => decide('confirmed')}>{t('ppBookConfirm')}</Button>
+            <Button small kind="ghost" busy={busy === 'declined'} onClick={() => decide('declined')}>{t('ppBookDecline')}</Button>
+          </div>
+        </>
+      ) : null}
+      {error ? <Notice tone="bad">{error}</Notice> : null}
     </div>
   );
 }

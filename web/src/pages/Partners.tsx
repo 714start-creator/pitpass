@@ -112,7 +112,10 @@ export function PartnerDetail({ slug }: { slug: string }) {
           ))}
         </div>
         {p.terms ? <p className="small"><strong>{t('conditions')}:</strong> {p.terms}</p> : null}
-        {!mine ? <Link to="/plans" className="btn primary">{t('heroJoin')}</Link> : <Link to="/card" className="btn primary">{t('openCard')}</Link>}
+        <div className="actions">
+          {!mine ? <Link to="/plans" className="btn primary">{t('heroJoin')}</Link> : <Link to="/card" className="btn primary">{t('openCard')}</Link>}
+          {!p.demo ? <Link to={`/book/${p.slug}`} className="btn">{t('bookBtn')}</Link> : null}
+        </div>
       </section>
       <section className="card">
         {p.address ? <p><strong>{p.address}</strong></p> : null}

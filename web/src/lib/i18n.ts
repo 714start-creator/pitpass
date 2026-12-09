@@ -33,6 +33,7 @@ export function list<K extends keyof Dict>(lang: Lang, key: K): Dict[K] {
 
 const ERR: Record<Lang, Record<string, string>> = {
   en: {
+    booking_lang: 'Choose one of the languages this partner speaks.', booking_three_days: 'Choose three different days.', booking_dates: 'Choose days from tomorrow to 60 days ahead.', booking_open: 'You already have a request waiting at this partner.', booking_too_many: 'Too many requests are waiting. Wait for partners to call you back.', booking_choose: 'Pick the day you agreed on.',
     phone_taken: 'This phone already has an account.', bad_phone: 'Enter a Canadian mobile number, 10 digits.', until_required: 'Choose until when the membership is valid.', date_past: 'Choose a date in the future.', stripe_dates: 'This member pays by card: the date follows their Stripe payments.',
     plan_unavailable: 'This plan is not offered.',
     car_change_too_soon: 'You can change your car once every 6 months. Write to us if it is urgent.',
@@ -59,6 +60,7 @@ const ERR: Record<Lang, Record<string, string>> = {
     internal_error: 'Something went wrong on our side. Try again in a few minutes.',
   },
   uk: {
+    booking_lang: 'Оберіть одну з мов, якими говорить партнер.', booking_three_days: 'Оберіть три різні дні.', booking_dates: 'Оберіть дні від завтра до 60 днів наперед.', booking_open: 'У вас уже є заявка до цього партнера.', booking_too_many: 'Забагато заявок чекають. Дочекайтеся дзвінків партнерів.', booking_choose: 'Позначте узгоджений день.',
     phone_taken: 'Цей телефон уже має акаунт.', bad_phone: 'Введіть канадський мобільний номер, 10 цифр.', until_required: 'Вкажіть, до якої дати діє членство.', date_past: 'Оберіть дату в майбутньому.', stripe_dates: 'Учасник платить карткою: дата залежить від оплат у Stripe.',
     plan_unavailable: 'Цей тариф недоступний.',
     car_change_too_soon: 'Змінити машину можна раз на 6 місяців. Якщо терміново — напишіть нам.',
@@ -85,6 +87,7 @@ const ERR: Record<Lang, Record<string, string>> = {
     internal_error: 'Щось пішло не так на нашому боці. Спробуйте за кілька хвилин.',
   },
   ru: {
+    booking_lang: 'Выберите один из языков, на которых говорит партнёр.', booking_three_days: 'Выберите три разных дня.', booking_dates: 'Выберите дни с завтрашнего до 60 дней вперёд.', booking_open: 'У вас уже есть заявка к этому партнёру.', booking_too_many: 'Слишком много заявок ждут ответа. Дождитесь звонков партнёров.', booking_choose: 'Отметьте согласованный день.',
     phone_taken: 'На этот телефон уже есть аккаунт.', bad_phone: 'Введите канадский мобильный номер, 10 цифр.', until_required: 'Укажите, до какой даты действует членство.', date_past: 'Выберите дату в будущем.', stripe_dates: 'Участник платит картой: дата зависит от оплат в Stripe.',
     plan_unavailable: 'Этот тариф недоступен.',
     car_change_too_soon: 'Сменить машину можно раз в 6 месяцев. Если срочно — напишите нам.',
@@ -111,6 +114,7 @@ const ERR: Record<Lang, Record<string, string>> = {
     internal_error: 'Что-то пошло не так на нашей стороне. Попробуйте через несколько минут.',
   },
   fr: {
+    booking_lang: 'Choisissez une des langues parlées par ce partenaire.', booking_three_days: 'Choisissez trois jours différents.', booking_dates: 'Choisissez des jours de demain à 60 jours.', booking_open: 'Vous avez déjà une demande en attente chez ce partenaire.', booking_too_many: 'Trop de demandes en attente. Attendez les appels des partenaires.', booking_choose: 'Indiquez le jour convenu.',
     phone_taken: 'Ce numéro a déjà un compte.', bad_phone: 'Entrez un numéro de cellulaire canadien, 10 chiffres.', until_required: 'Choisissez jusqu’à quand l’adhésion est valide.', date_past: 'Choisissez une date future.', stripe_dates: 'Ce membre paie par carte : la date suit ses paiements Stripe.',
     plan_unavailable: 'Ce forfait n’est pas offert.',
     car_change_too_soon: 'Vous pouvez changer d’auto une fois tous les 6 mois. Écrivez-nous si c’est urgent.',
