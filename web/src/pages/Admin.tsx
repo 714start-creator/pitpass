@@ -1,4 +1,5 @@
 // Admin: numbers, partner applications and editing, members, help requests, visits, messages.
+import { fromDrafts, LocationsEditor, LogoField, PartnerLogo, toDrafts, type LocDraft } from '../lib/partner-media';
 import { Fragment, useState, type FormEvent } from 'react';
 import { Link, useApp } from '../lib/app';
 import { api } from '../lib/api';
@@ -166,12 +167,15 @@ function AdminPartnerRow({ p, reload }: { p: AdminPartner; reload: () => void })
   return (
     <section className={`card admin-partner ${p.status}`}>
       <div className="row between wrap gap">
+        <div className="row gap" style={{ alignItems: 'flex-start' }}>
+        <PartnerLogo p={p} size={40} />
         <div>
           <strong>{p.name}</strong> {p.demo ? <span className="tag">demo</span> : null} <span className={`tag st-${p.status}`}>{a(`st_${p.status}` as AK)}</span>
-          <div className="small muted">{t(catKey(p.category))} · {p.city} · {site.plans.map((x) => `${p.discounts[x]}%`).join(' / ')} · {p.visits} {a('visits').toLowerCase()}</div>
+          <div className="small muted">{t(catKey(p.category))} · {[...new Set(p.locations.map((l) => l.city))].join(', ')}{p.locations.length > 1 ? ` (${p.locations.length})` : ''} · {site.plans.map((x) => `${p.discounts[x]}%`).join(' / ')} · {p.visits} {a('visits').toLowerCase()}</div>
           {p.contactName || p.contactPhone ? <div className="small">{a('contact')}: {p.contactName} {p.contactPhone} {p.email}</div> : null}
           {p.message ? <div className="small muted">“{p.message}”</div> : null}
           <div className="small muted">{dateText(p.createdAt, lang)}</div>
+        </div>
           {p.pendingDiscounts ? (
             <div className="notice warn small">
               {a('pendingCut')}: {site.plans.filter((pl) => p.pendingDiscounts![pl] !== undefined).map((pl) => `${t(PLAN_KEY[pl])} ${p.discounts[pl]}% → ${p.pendingDiscounts![pl]}%`).join(', ')}{' '}
@@ -211,6 +215,9 @@ function PartnerEditor({ p, onDone }: { p?: AdminPartner; onDone: () => void }) 
     ownerPhone: '', ownerName: '',
   });
   const [publish, setPublish] = useState(true);
+  const [locs, setLocs] = useState<LocDraft[]>(() => toDrafts(p));
+  // a logo picked before the partner exists is sent right after it is created
+  const [newLogo, setNewLogo] = useState<Blob | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
@@ -222,7 +229,7 @@ function PartnerEditor({ p, onDone }: { p?: AdminPartner; onDone: () => void }) 
     const body = {
       ...card,
       ...(!p ? { ownerPhone: ownerPhone || undefined, ownerName: ownerName || undefined, publish } : {}),
-      address: f.address || null, phone: f.phone || null, email: f.email || null, website: f.website || null, description: f.description || null, terms: f.terms || null,
+      locations: fromDrafts(locs), city: locs[0]?.city ?? f.city, address: locs[0]?.address || null, phone: f.phone || null, email: f.email || null, website: f.website || null, description: f.description || null, terms: f.terms || null,
       languages: f.languages.split(/[,\s]+/).map((x) => x.trim()).filter((x) => ['en', 'uk', 'ru', 'fr'].includes(x)),
       discountBasic: Number(f.discountBasic), discountStandard: Number(f.discountStandard),
       // while Premium is hidden it follows Standard
@@ -231,7 +238,8 @@ function PartnerEditor({ p, onDone }: { p?: AdminPartner; onDone: () => void }) 
     try {
       if (p) await api.patch(`/v1/admin/partners/${p.id}`, body);
       else {
-        await api.post('/v1/admin/partners', body);
+        const made = await api.post<{ id: string }>('/v1/admin/partners', body);
+        if (newLogo) await api.upload(`/v1/admin/partners/${made.id}/logo`, newLogo).catch(() => undefined);
         toast(a('created'));
       }
       onDone();
@@ -248,8 +256,6 @@ function PartnerEditor({ p, onDone }: { p?: AdminPartner; onDone: () => void }) 
         <Field label={a('category')} htmlFor={`e-cat-${p?.id}`}>
           <select id={`e-cat-${p?.id}`} value={f.category} onChange={set('category')}>{site.categories.map((c) => <option key={c} value={c}>{t(catKey(c))}</option>)}</select>
         </Field>
-        <Field label={a('city')} htmlFor={`e-city-${p?.id}`}><input id={`e-city-${p?.id}`} value={f.city} onChange={set('city')} required /></Field>
-        <Field label={a('address')} htmlFor={`e-addr-${p?.id}`}><input id={`e-addr-${p?.id}`} value={f.address} onChange={set('address')} /></Field>
         <Field label={a('phone')} htmlFor={`e-ph-${p?.id}`}><input id={`e-ph-${p?.id}`} value={f.phone} onChange={set('phone')} /></Field>
         <Field label={a('email')} htmlFor={`e-em-${p?.id}`}><input id={`e-em-${p?.id}`} value={f.email} onChange={set('email')} /></Field>
         <Field label={a('website')} htmlFor={`e-web-${p?.id}`}><input id={`e-web-${p?.id}`} value={f.website} onChange={set('website')} /></Field>
@@ -259,6 +265,13 @@ function PartnerEditor({ p, onDone }: { p?: AdminPartner; onDone: () => void }) 
           return <Field key={pl} label={`${t(PLAN_KEY[pl])} %`} htmlFor={`e-${pl}-${p?.id}`}><input id={`e-${pl}-${p?.id}`} type="number" min={0} max={100} value={f[k]} onChange={set(k)} /></Field>;
         })}
       </div>
+      <LocationsEditor value={locs} onChange={setLocs} idPrefix={`e-loc-${p?.id ?? 'new'}`} />
+      <LogoField
+        current={p?.logo ?? null} name={f.name} category={f.category}
+        upload={p ? async (b) => (await api.upload<{ logo: string | null }>(`/v1/admin/partners/${p.id}/logo`, b)).logo : undefined}
+        remove={p ? async () => { await api.del(`/v1/admin/partners/${p.id}/logo`); } : undefined}
+        onPick={setNewLogo}
+      />
       <Field label={a('description')} htmlFor={`e-desc-${p?.id}`}><textarea id={`e-desc-${p?.id}`} rows={2} value={f.description} onChange={set('description')} /></Field>
       <Field label={a('terms')} htmlFor={`e-terms-${p?.id}`}><input id={`e-terms-${p?.id}`} value={f.terms} onChange={set('terms')} /></Field>
       {!p ? (
@@ -558,7 +571,7 @@ function Bookings() {
             <tr key={b.id}>
               <td className="small">{dateTimeText(b.createdAt, lang)}</td>
               <td>{b.name ?? '—'}<div className="small muted">{b.phone} · {b.memberNo}</div>{b.note ? <div className="small">“{b.note}”</div> : null}</td>
-              <td>{b.partner}</td>
+              <td>{b.partner}{b.location ? <div className="small muted">{b.location}</div> : null}</td>
               <td className="small">{b.slots.map((s: any, i: number) => <div key={i} className={b.chosen === i ? 'ok' : ''}>{slot(s)}{b.chosen === i ? ` ✓ ${a('agreed')}` : ''}</div>)}</td>
               <td>{b.lang}</td>
               <td><span className={`tag st-${b.status}`}>{a(`bk_${b.status}` as AK)}</span></td>

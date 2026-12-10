@@ -9,6 +9,7 @@ import { forbidden, notFound } from '../lib/errors.js';
 import { layout } from '../providers/email.js';
 import { notifyTeam } from './notify.js';
 import type { PartnerRow } from './partners.js';
+import { locationsOf, locationsSchema, P_COLS, type Location } from './locations.js';
 
 const optNull = (max: number) => z.string().trim().max(max).nullable().optional().transform((v) => (v === '' ? null : v));
 const offer = z.coerce.number().int().min(1).max(100);
@@ -26,6 +27,7 @@ export const selfEditSchema = z.object({
   description: z.string().trim().min(30).max(1000).optional(),
   languages: z.array(z.enum(LANG_CODES)).min(1).max(4).optional(),
   terms: optNull(500),
+  locations: locationsSchema.optional(),
   discountBasic: offer.optional(),
   discountStandard: offer.optional(),
   discountPremium: offer.optional(),
@@ -73,10 +75,26 @@ const show = (v: unknown) => (v === null || v === undefined || v === '' ? null :
  * everything else applies at once. Admins: everything applies. Returns the changes made.
  */
 export async function editPartner(ctx: Ctx, partnerId: string, e: SelfEdit, who: { userId: string | null; admin: boolean }) {
-  const p = await maybeOne<PartnerRow>(ctx.db, 'SELECT * FROM partners WHERE id = $1', [partnerId]);
+  const p = await maybeOne<PartnerRow>(ctx.db, `SELECT ${P_COLS} FROM partners p WHERE p.id = $1`, [partnerId]);
   if (!p) throw notFound('No such partner');
   const changes: Change[] = [];
   const set: Record<string, unknown> = {};
+
+  // addresses: the first is the main one (partners.city/address), the rest live in partner_locations
+  let extras: Location[] | null = null;
+  if (e.locations) {
+    const locs = e.locations;
+    const [main, ...rest] = locs;
+    e = { ...e, city: main!.city, address: main!.address };
+    const line = (ls: Location[]) => ls.map((l) => [l.label, l.address, l.city].filter(Boolean).join(', ')).join(' | ') || null;
+    const before = locationsOf(p);
+    const after: Location[] = locs.map((l) => ({ city: l.city, address: l.address ?? null, label: l.label ?? null }));
+    if (line(before) !== line(after)) {
+      if ((p.location_label ?? null) !== (main!.label ?? null)) set.location_label = main!.label ?? null;
+      extras = rest.map((l) => ({ city: l.city, address: l.address ?? null, label: l.label ?? null }));
+      if (before.length > 1 || after.length > 1) changes.push({ field: 'locations', label: 'Addresses', old: line(before), new: line(after), status: 'applied' });
+    }
+  }
 
   for (const [key, col, label] of TEXT_FIELDS) {
     const v = e[key];
@@ -121,6 +139,11 @@ export async function editPartner(ctx: Ctx, partnerId: string, e: SelfEdit, who:
   const cols = Object.keys(set);
   if (cols.length) {
     await ctx.db.query(`UPDATE partners SET ${cols.map((c, i) => `${c} = $${i + 2}`).join(', ')} WHERE id = $1`, [partnerId, ...cols.map((c) => set[c])]);
+  }
+  if (extras) {
+    await ctx.db.query('DELETE FROM partner_locations WHERE partner_id = $1', [partnerId]);
+    for (const [i, l] of extras.entries())
+      await ctx.db.query('INSERT INTO partner_locations(partner_id, position, city, address, label) VALUES ($1, $2, $3, $4, $5)', [partnerId, i + 1, l.city, l.address, l.label]);
   }
   if (changes.length) {
     await log(ctx, partnerId, who.userId, who.admin, changes);

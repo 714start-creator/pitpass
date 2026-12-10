@@ -77,6 +77,12 @@ export interface Me {
   partners: { id: string; name: string; slug: string; status: string }[];
 }
 
+export interface PartnerLocation {
+  city: string;
+  address: string | null;
+  label: string | null;
+}
+
 export interface Partner {
   id: string;
   slug: string;
@@ -84,6 +90,10 @@ export interface Partner {
   category: string;
   city: string;
   address: string | null;
+  /** all addresses, the main one first */
+  locations: PartnerLocation[];
+  /** URL of the logo picture, or null */
+  logo: string | null;
   phone: string | null;
   website: string | null;
   description: string | null;

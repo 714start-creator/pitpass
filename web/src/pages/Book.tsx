@@ -5,6 +5,7 @@ import { Link, useApp } from '../lib/app';
 import { api } from '../lib/api';
 import { errorText, type Key } from '../lib/i18n';
 import type { Partner } from '../lib/types';
+import { locationLine } from '../lib/partner-media';
 import { BackLink, Button, ErrorBox, Field, langKey, Loading, Notice, PageHead, RequireAuth, useData } from '../lib/ui';
 
 type Part = 'am' | 'pm';
@@ -51,6 +52,9 @@ function BookForm({ p }: { p: Partner }) {
   const [picks, setPicks] = useState<Pick[]>([]);
   const [talk, setTalk] = useState(langs.includes(lang) ? lang : langs[0]!);
   const [note, setNote] = useState('');
+  // several addresses: the member picks one (index among those with a street address, as the server counts them)
+  const places = p.locations.filter((l) => l.address);
+  const [where, setWhere] = useState<number | null>(places.length > 1 ? null : 0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [warn, setWarn] = useState<string | null>(null);
@@ -63,7 +67,7 @@ function BookForm({ p }: { p: Partner }) {
     else setPicks([...picks, { date: d, part: null }].sort((a, b) => a.date.localeCompare(b.date)));
   };
   const setPart = (d: string, part: Part) => setPicks(picks.map((x) => (x.date === d ? { ...x, part } : x)));
-  const ready = picks.length === 3 && picks.every((x) => x.part);
+  const ready = picks.length === 3 && picks.every((x) => x.part) && where !== null;
 
   async function send(e: FormEvent) {
     e.preventDefault();
@@ -71,7 +75,7 @@ function BookForm({ p }: { p: Partner }) {
     setBusy(true);
     setError(null);
     try {
-      await api.post('/v1/bookings', { partnerId: p.id, slots: picks, lang: talk, note: note.trim() || undefined });
+      await api.post('/v1/bookings', { partnerId: p.id, slots: picks, lang: talk, note: note.trim() || undefined, location: places.length > 1 ? where : undefined });
       setSent(true);
       toast(t('bookSent', { name: p.name }));
     } catch (err) {
@@ -103,6 +107,19 @@ function BookForm({ p }: { p: Partner }) {
       <PageHead title={t('bookTitle')} kicker={p.name} lead={t('bookLead')} />
       <Notice tone="info">{t('bookExplain', { name: p.name, phone })}</Notice>
       <form className="card form book" onSubmit={send}>
+        {places.length > 1 ? (
+          <fieldset className="field">
+            <legend>{t('bookWhere')}</legend>
+            <div className="loc-pick">
+              {places.map((l, i) => (
+                <label key={i} className={`chip ${where === i ? 'on' : ''}`}>
+                  <input type="radio" name="b-where" checked={where === i} onChange={() => setWhere(i)} />
+                  <span>{l.label ? <strong>{l.label}</strong> : null}{l.label ? ' · ' : ''}{locationLine(l)}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        ) : null}
         <Calendar first={first} last={last} picked={picks.map((x) => x.date)} onPick={toggle} />
         <p className={`small ${picks.length === 3 ? 'ok' : 'muted'}`} aria-live="polite">{t('bookPicked', { n: picks.length })}</p>
         {warn ? <Notice tone="warn">{warn}</Notice> : null}

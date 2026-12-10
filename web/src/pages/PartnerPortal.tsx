@@ -1,4 +1,5 @@
 // The partner's own page: check a member card (QR via the phone camera, or the member number), record the visit, see visits.
+import { fromDrafts, locationLine, LocationsEditor, LogoField, toDrafts, type LocDraft } from '../lib/partner-media';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useApp } from '../lib/app';
 import { api, fieldErrors } from '../lib/api';
@@ -148,6 +149,7 @@ function BookingItem({ b, partnerId, lang, onDone }: { b: any; partnerId: string
         <a href={`tel:${b.member.phone}`}>{phone}</a>{b.member.email ? <> · <a href={`mailto:${b.member.email}`}>{b.member.email}</a></> : null} · <span className="mono">{b.member.memberNo}</span>
         {' · '}{t('ppBookLang')}: <strong>{t(langKey(b.lang))}</strong>
       </p>
+      {b.location ? <p className="small">📍 <strong>{b.location}</strong></p> : null}
       {b.car ? <p className="small">{b.car}</p> : null}
       {b.note ? <p className="small">“{b.note}”</p> : null}
       {open ? <p className="small muted">{t('ppBookCall')}</p> : null}
@@ -365,11 +367,12 @@ function EditDetails({ partnerId, p, onSaved }: { partnerId: string; p: Overview
   const { t, lang, site } = useApp();
   const [open, setOpen] = useState(false);
   const init = () => ({
-    name: p.name, category: p.category, city: p.city, address: p.address ?? '', phone: p.phone ?? '', email: p.email ?? '', website: p.website ?? '',
+    name: p.name, category: p.category, phone: p.phone ?? '', email: p.email ?? '', website: p.website ?? '',
     description: p.description ?? '', terms: p.terms ?? '', basic: String(p.discounts.basic), standard: String(p.discounts.standard),
   });
   const [f, setF] = useState(init);
   const [langs, setLangs] = useState<string[]>(p.languages);
+  const [locs, setLocs] = useState<LocDraft[]>(() => toDrafts(p));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errs, setErrs] = useState<Record<string, string>>({});
@@ -383,7 +386,7 @@ function EditDetails({ partnerId, p, onSaved }: { partnerId: string; p: Overview
     setErrs({});
     try {
       const body = {
-        name: f.name, category: f.category, city: f.city, address: f.address, phone: f.phone, email: f.email, website: f.website, description: f.description, terms: f.terms,
+        name: f.name, category: f.category, locations: fromDrafts(locs), phone: f.phone, email: f.email, website: f.website, description: f.description, terms: f.terms,
         languages: langs, discountBasic: Number(f.basic), discountStandard: Number(f.standard),
       };
       const r = await api.patch<{ changes: { status: string }[] }>(`/v1/partner/${partnerId}`, body);
@@ -402,12 +405,21 @@ function EditDetails({ partnerId, p, onSaved }: { partnerId: string; p: Overview
     <section className="card">
       <div className="row between wrap gap">
         <h2 className="h3">{t('ppEditTitle')}</h2>
-        {!open ? <Button small onClick={() => { setF(init()); setLangs(p.languages); setDone(null); setOpen(true); }}>{t('ppEdit')}</Button> : null}
+        {!open ? <Button small onClick={() => { setF(init()); setLangs(p.languages); setLocs(toDrafts(p)); setDone(null); setOpen(true); }}>{t('ppEdit')}</Button> : null}
       </div>
       {done ? <Notice tone="ok">{done}</Notice> : null}
+      <LogoField
+        key={p.logo ?? 'none'}
+        current={p.logo} name={p.name} category={p.category}
+        upload={async (b) => (await api.upload<{ logo: string | null }>(`/v1/partner/${partnerId}/logo`, b)).logo}
+        remove={async () => { await api.del(`/v1/partner/${partnerId}/logo`); }}
+      />
       {!open ? (
         <div className="small">
-          <p>{p.address ?? '—'} · {p.phone ?? '—'}</p>
+          <ul className="loc-list">
+            {p.locations.map((l, i) => <li key={i}>📍 {l.label ? <strong>{l.label}: </strong> : null}{locationLine(l) || l.city}</li>)}
+          </ul>
+          <p>{p.phone ?? '—'}</p>
           {p.description ? <p className="muted">{p.description}</p> : null}
         </div>
       ) : (
@@ -417,15 +429,12 @@ function EditDetails({ partnerId, p, onSaved }: { partnerId: string; p: Overview
             <Field label={t('fpCategory')} htmlFor="pe-cat">
               <select id="pe-cat" value={f.category} onChange={set('category')}>{site.categories.map((c) => <option key={c} value={c}>{t(catKey(c))}</option>)}</select>
             </Field>
-            <Field label={t('fpCity')} htmlFor="pe-city" error={errs.city}>
-              <input id="pe-city" list="pe-cities" value={f.city} onChange={set('city')} />
-              <datalist id="pe-cities">{site.cities.map((c) => <option key={c.slug} value={c.name} />)}</datalist>
-            </Field>
-            <Field label={t('fpAddress')} htmlFor="pe-addr"><input id="pe-addr" value={f.address} onChange={set('address')} /></Field>
             <Field label={t('fpPhone')} htmlFor="pe-phone"><input id="pe-phone" type="tel" value={f.phone} onChange={set('phone')} /></Field>
             <Field label={t('ppEmail')} htmlFor="pe-email" error={errs.email}><input id="pe-email" type="email" value={f.email} onChange={set('email')} /></Field>
             <Field label={t('fpWebsite')} htmlFor="pe-web"><input id="pe-web" value={f.website} onChange={set('website')} /></Field>
           </div>
+          <LocationsEditor value={locs} onChange={setLocs} idPrefix="pe-loc" />
+          {Object.keys(errs).some((k) => k.startsWith('locations')) ? <div className="field-error">{Object.entries(errs).filter(([k]) => k.startsWith('locations')).map(([, v]) => v)[0]}</div> : null}
           <Field label={t('fpDescription')} hint={t('fpDescriptionHint')} htmlFor="pe-desc" error={errs.description}><textarea id="pe-desc" rows={3} value={f.description} onChange={set('description')} /></Field>
           <fieldset className="field">
             <legend>{t('fpLanguages')}</legend>

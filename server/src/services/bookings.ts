@@ -9,6 +9,9 @@ import { isActive, type MembershipRow } from './membership.js';
 import { carLine, type CarRow } from './users.js';
 import { notifyTeam } from './notify.js';
 import type { PartnerRow } from './partners.js';
+import { locationsOf, P_COLS, type Location } from './locations.js';
+
+const locationText = (l: Location) => [l.label, l.address, l.city && !(l.address ?? '').includes(l.city) ? l.city : ''].filter(Boolean).join(', ');
 
 type L = 'en' | 'uk' | 'ru' | 'fr';
 const LANGS: L[] = ['en', 'uk', 'ru', 'fr'];
@@ -23,6 +26,8 @@ export const bookingSchema = z.object({
   slots: z.array(slot).length(3),
   lang: z.string().trim().min(2).max(8),
   note: z.string().trim().max(500).optional(),
+  /** which of the partner's addresses (index in partner.locations), when it has more than one */
+  location: z.number().int().min(0).max(9).optional(),
 });
 export const bookingDecisionSchema = z.object({
   status: z.enum(['confirmed', 'declined']),
@@ -39,6 +44,7 @@ interface BookingRow {
   lang: string;
   note: string | null;
   car: string | null;
+  location: string | null;
   status: 'new' | 'confirmed' | 'declined' | 'cancelled';
   chosen: number | null;
   partner_note: string | null;
@@ -60,8 +66,16 @@ const validDate = (d: string) => !Number.isNaN(Date.parse(`${d}T12:00:00Z`)) && 
 export async function createBooking(ctx: Ctx, userId: string, b: z.infer<typeof bookingSchema>) {
   const m = await maybeOne<MembershipRow>(ctx.db, 'SELECT * FROM memberships WHERE user_id = $1', [userId]);
   if (!isActive(m, ctx.now())) throw new HttpError(409, 'no_membership', 'Visit requests are for members');
-  const p = await maybeOne<PartnerRow>(ctx.db, `SELECT * FROM partners WHERE id = $1 AND status = 'active'`, [b.partnerId]);
+  const p = await maybeOne<PartnerRow>(ctx.db, `SELECT ${P_COLS} FROM partners p WHERE p.id = $1 AND p.status = 'active'`, [b.partnerId]);
   if (!p) throw notFound('No such partner');
+  // with several addresses the member says which one
+  const locs = locationsOf(p).filter((l) => l.address);
+  let location: string | null = null;
+  if (locs.length > 1) {
+    const l = b.location !== undefined ? locs[b.location] : undefined;
+    if (!l) throw bad('booking_location', 'Choose the address');
+    location = locationText(l);
+  } else if (locs.length === 1) location = locationText(locs[0]!);
 
   const today = todayAlberta(ctx.now());
   const last = addDays(today, BOOK_AHEAD_DAYS);
@@ -86,8 +100,8 @@ export async function createBooking(ctx: Ctx, userId: string, b: z.infer<typeof 
   const slots = [...b.slots].sort((x, y) => (x.date + x.part).localeCompare(y.date + y.part));
   const row = await one<BookingRow>(
     ctx.db,
-    `INSERT INTO booking_requests(user_id, partner_id, slots, lang, note, car) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
-    [userId, p.id, JSON.stringify(slots), b.lang, b.note || null, car ? carLine(car) : null],
+    `INSERT INTO booking_requests(user_id, partner_id, slots, lang, note, car, location) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+    [userId, p.id, JSON.stringify(slots), b.lang, b.note || null, car ? carLine(car) : null, location],
   );
   await tellPartner(ctx, p, row, userId).catch((e) => ctx.log('booking email to partner failed', e));
   return memberDto(row, p);
@@ -100,7 +114,7 @@ export async function myBookings(ctx: Ctx, userId: string) {
       WHERE b.user_id = $1 ORDER BY b.created_at DESC LIMIT 30`,
     [userId],
   );
-  return rows.map((r) => ({ ...memberDto(r), partner: { name: r.p_name, slug: r.p_slug, phone: r.p_phone, address: r.p_address } }));
+  return rows.map((r) => ({ ...memberDto(r), partner: { name: r.p_name, slug: r.p_slug, phone: r.p_phone, address: r.location ?? r.p_address } }));
 }
 
 export async function cancelBooking(ctx: Ctx, userId: string, id: string) {
@@ -113,13 +127,13 @@ export async function cancelBooking(ctx: Ctx, userId: string, id: string) {
 }
 
 function memberDto(r: BookingRow, _p?: PartnerRow) {
-  return { id: r.id, slots: r.slots, lang: r.lang, note: r.note, status: r.status, chosen: r.chosen, partnerNote: r.partner_note, createdAt: r.created_at };
+  return { id: r.id, slots: r.slots, lang: r.lang, note: r.note, location: r.location, status: r.status, chosen: r.chosen, partnerNote: r.partner_note, createdAt: r.created_at };
 }
 
 // ---------------------------------------------------------------- partner side
 
 async function staffPartner(ctx: Ctx, userId: string, partnerId: string) {
-  const p = await maybeOne<PartnerRow>(ctx.db, 'SELECT p.* FROM partners p JOIN partner_staff s ON s.partner_id = p.id WHERE s.user_id = $1 AND p.id = $2', [userId, partnerId]);
+  const p = await maybeOne<PartnerRow>(ctx.db, `SELECT ${P_COLS} FROM partners p JOIN partner_staff s ON s.partner_id = p.id WHERE s.user_id = $1 AND p.id = $2`, [userId, partnerId]);
   if (!p) throw forbidden('You are not on the staff of this partner');
   return p;
 }
@@ -134,7 +148,7 @@ export async function partnerBookings(ctx: Ctx, userId: string, partnerId: strin
     [partnerId],
   );
   return rows.map((r) => ({
-    id: r.id, slots: r.slots, lang: r.lang, note: r.note, car: r.car, status: r.status, chosen: r.chosen, partnerNote: r.partner_note, createdAt: r.created_at,
+    id: r.id, slots: r.slots, lang: r.lang, note: r.note, car: r.car, location: r.location, status: r.status, chosen: r.chosen, partnerNote: r.partner_note, createdAt: r.created_at,
     member: { name: r.name, phone: r.phone, email: r.email, memberNo: r.member_no, plan: r.plan },
   }));
 }
@@ -155,7 +169,7 @@ export async function decideBooking(ctx: Ctx, userId: string, partnerId: string,
 
 export async function adminBookings(ctx: Ctx) {
   return ctx.db.query(
-    `SELECT b.id, b.slots, b.lang, b.note, b.car, b.status, b.chosen, b.created_at AS "createdAt", b.updated_at AS "updatedAt",
+    `SELECT b.id, b.slots, b.lang, b.note, b.car, b.location, b.status, b.chosen, b.created_at AS "createdAt", b.updated_at AS "updatedAt",
             u.name, u.phone, u.member_no AS "memberNo", p.name AS partner
        FROM booking_requests b JOIN users u ON u.id = b.user_id JOIN partners p ON p.id = b.partner_id
       ORDER BY b.created_at DESC LIMIT 300`,
@@ -180,10 +194,10 @@ async function tellPartner(ctx: Ctx, p: PartnerRow, b: BookingRow, userId: strin
   const l = (p.languages.find((x) => LANGS.includes(x as L)) ?? 'en') as L;
   const phone = u.phone.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3');
   const T = {
-    en: { subject: `Visit request from ${u.name ?? 'a member'} (${ctx.cfg.brand})`, title: 'A member wants to visit', intro: 'Call the member back and agree on one of these days, then mark it on your partner page.', days: 'Days that suit them', lang: 'Preferred language', member: 'Member', car: 'Car', note: 'Note', button: 'Open partner page' },
-    uk: { subject: `Запит на візит від ${u.name ?? 'учасника'} (${ctx.cfg.brand})`, title: 'Учасник хоче записатися', intro: 'Зателефонуйте учаснику, узгодьте один із цих днів і позначте його на сторінці партнера.', days: 'Зручні дні', lang: 'Мова спілкування', member: 'Учасник', car: 'Авто', note: 'Коментар', button: 'Сторінка партнера' },
-    ru: { subject: `Запрос на визит от ${u.name ?? 'участника'} (${ctx.cfg.brand})`, title: 'Участник хочет записаться', intro: 'Позвоните участнику, согласуйте один из этих дней и отметьте его на странице партнёра.', days: 'Удобные дни', lang: 'Язык общения', member: 'Участник', car: 'Машина', note: 'Комментарий', button: 'Страница партнёра' },
-    fr: { subject: `Demande de visite de ${u.name ?? 'un membre'} (${ctx.cfg.brand})`, title: 'Un membre veut prendre rendez-vous', intro: 'Rappelez le membre, convenez d’un de ces jours, puis indiquez-le sur votre page partenaire.', days: 'Jours qui lui conviennent', lang: 'Langue souhaitée', member: 'Membre', car: 'Véhicule', note: 'Note', button: 'Page partenaire' },
+    en: { subject: `Visit request from ${u.name ?? 'a member'} (${ctx.cfg.brand})`, title: 'A member wants to visit', intro: 'Call the member back and agree on one of these days, then mark it on your partner page.', days: 'Days that suit them', where: 'Address', lang: 'Preferred language', member: 'Member', car: 'Car', note: 'Note', button: 'Open partner page' },
+    uk: { subject: `Запит на візит від ${u.name ?? 'учасника'} (${ctx.cfg.brand})`, title: 'Учасник хоче записатися', intro: 'Зателефонуйте учаснику, узгодьте один із цих днів і позначте його на сторінці партнера.', days: 'Зручні дні', where: 'Адреса', lang: 'Мова спілкування', member: 'Учасник', car: 'Авто', note: 'Коментар', button: 'Сторінка партнера' },
+    ru: { subject: `Запрос на визит от ${u.name ?? 'участника'} (${ctx.cfg.brand})`, title: 'Участник хочет записаться', intro: 'Позвоните участнику, согласуйте один из этих дней и отметьте его на странице партнёра.', days: 'Удобные дни', where: 'Адрес', lang: 'Язык общения', member: 'Участник', car: 'Машина', note: 'Комментарий', button: 'Страница партнёра' },
+    fr: { subject: `Demande de visite de ${u.name ?? 'un membre'} (${ctx.cfg.brand})`, title: 'Un membre veut prendre rendez-vous', intro: 'Rappelez le membre, convenez d’un de ces jours, puis indiquez-le sur votre page partenaire.', days: 'Jours qui lui conviennent', where: 'Adresse', lang: 'Langue souhaitée', member: 'Membre', car: 'Véhicule', note: 'Note', button: 'Page partenaire' },
   }[l];
   const body = [
     T.intro,
@@ -191,6 +205,7 @@ async function tellPartner(ctx: Ctx, p: PartnerRow, b: BookingRow, userId: strin
     `${T.days}:`,
     ...b.slots.map((s, i) => `${i + 1}. ${slotText(s, l)}`),
     '',
+    b.location && locationsOf(p).length > 1 ? `${T.where}: ${b.location}` : '',
     `${T.lang}: ${LANG_NAME[b.lang] ?? b.lang}`,
     `${T.member}: ${u.name ?? '—'} · ${phone}${u.email ? ` · ${u.email}` : ''} · ${u.member_no}`,
     b.car ? `${T.car}: ${b.car}` : '',
@@ -223,7 +238,7 @@ async function tellMember(ctx: Ctx, p: PartnerRow, b: BookingRow) {
       ? { subject: `${p.name} : votre visite est fixée`, title: 'Votre visite est confirmée', body: `${p.name} vous attend : ${day}.` }
       : { subject: `${p.name} ne peut pas vous recevoir`, title: 'Le partenaire ne peut pas ces jours-là', body: `${p.name} n’a pu offrir aucun des jours choisis. Essayez d’autres jours ou un autre partenaire.` },
   }[l];
-  const extra = [b.partner_note, p.address, p.phone].filter(Boolean).join('\n');
+  const extra = [b.partner_note, b.location ?? p.address, p.phone].filter(Boolean).join('\n');
   const { html, text } = layout({
     brand: ctx.cfg.brand, title: T.title, body: extra ? `${T.body}\n${extra}` : T.body,
     button: { text: l === 'ru' ? 'Мои записи' : l === 'uk' ? 'Мої записи' : l === 'fr' ? 'Mes visites' : 'My visits', url: `${ctx.cfg.publicUrl}${l === 'en' ? '' : `/${l}`}/account#bookings` },

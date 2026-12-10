@@ -30,11 +30,16 @@ export const setUnauthorizedHandler = (f: () => void) => void (onUnauthorized = 
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   let res: Response;
+  const blob = typeof Blob !== 'undefined' && body instanceof Blob;
   try {
     res = await fetch(path, {
       method,
-      headers: { Accept: 'application/json', ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: {
+        Accept: 'application/json',
+        ...(blob ? { 'Content-Type': (body as Blob).type || 'application/octet-stream' } : body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: body === undefined ? undefined : blob ? (body as Blob) : JSON.stringify(body),
     });
   } catch {
     throw new ApiError(0, 'network', 'Cannot reach the server');
@@ -55,6 +60,9 @@ export const api = {
   get: <T>(p: string) => call<T>('GET', p),
   post: <T>(p: string, b: unknown = {}) => call<T>('POST', p, b),
   patch: <T>(p: string, b: unknown) => call<T>('PATCH', p, b),
+  del: <T>(p: string) => call<T>('DELETE', p),
+  /** sends a file (a picture) as the request body */
+  upload: <T>(p: string, file: Blob) => call<T>('POST', p, file),
 };
 
 /** Field-level errors from a validation_failed response: { fieldName: message }. */

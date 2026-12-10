@@ -6,6 +6,7 @@ import { CATEGORIES, CITIES, HELP_KINDS, LANG_CODES } from './data.js';
 import { parse, RateLimiter, Router, type Req } from './http/router.js';
 import { HttpError } from './lib/errors.js';
 import * as guests from './services/guests.js';
+import * as logos from './services/logos.js';
 import * as help from './services/help.js';
 import * as edits from './services/partner-edits.js';
 import * as membership from './services/membership.js';
@@ -129,6 +130,11 @@ export function buildRouter(ctx: Ctx): Router {
   r.get('/v1/partner/:pid/bookings', async (q) => bookings.partnerBookings(ctx, uid(q), q.params.pid!));
   r.post('/v1/partner/:pid/bookings/:id', async (q) => bookings.decideBooking(ctx, uid(q), q.params.pid!, q.params.id!, parse(bookings.bookingDecisionSchema, q.body)));
   r.patch('/v1/partner/:pid', async (q) => edits.editOwnPartner(ctx, uid(q), q.params.pid!, parse(edits.selfEditSchema, q.body)));
+  // logos: the body is the picture itself (the browser shrinks it first)
+  const logoBody = { rawBody: true, maxBytes: logos.LOGO_MAX_BYTES };
+  r.post('/v1/partner/:pid/logo', async (q) => logos.setLogo(ctx, q.params.pid!, q.raw, { userId: uid(q), admin: false }), logoBody);
+  r.delete('/v1/partner/:pid/logo', async (q) => logos.removeLogo(ctx, q.params.pid!, { userId: uid(q), admin: false }));
+  r.get('/v1/logos/:id', async (q) => logos.serveLogo(ctx, q.params.id!), { access: 'public' });
 
   // ---------------------------------------------------------------- admin
   const admin = { access: 'admin' as const };
@@ -136,6 +142,8 @@ export function buildRouter(ctx: Ctx): Router {
   r.get('/v1/admin/partners', async (q) => partners.adminPartners(ctx, q.query.get('status')), admin);
   r.post('/v1/admin/partners', async (q) => partners.adminCreatePartner(ctx, uid(q), parse(partners.adminCreateSchema, q.body)), admin);
   r.patch('/v1/admin/partners/:id', async (q) => partners.adminUpdatePartner(ctx, uid(q), q.params.id!, parse(partners.partnerEditSchema, q.body)), admin);
+  r.post('/v1/admin/partners/:id/logo', async (q) => logos.setLogo(ctx, q.params.id!, q.raw, { userId: uid(q), admin: true }), { ...admin, rawBody: true, maxBytes: logos.LOGO_MAX_BYTES });
+  r.delete('/v1/admin/partners/:id/logo', async (q) => logos.removeLogo(ctx, q.params.id!, { userId: uid(q), admin: true }), admin);
   r.post('/v1/admin/partners/:id/pending', async (q) => edits.decidePending(ctx, uid(q), q.params.id!, parse(z.object({ approve: z.boolean() }), q.body).approve), admin);
   r.get('/v1/admin/partners/:id/changes', async (q) => edits.partnerChanges(ctx, q.params.id!), admin);
   r.patch('/v1/admin/members/:id/car', async (q) => users.setCar(ctx, q.params.id!, parse(users.carSchema, q.body), true), admin);

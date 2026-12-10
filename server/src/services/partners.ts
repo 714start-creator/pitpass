@@ -10,6 +10,7 @@ import { mailUser, notifyTeam } from './notify.js';
 import { carLine, normalizePhone, type CarRow, type UserRow } from './users.js';
 import { findGuestPass, isGuestCode } from './guests.js';
 import { editPartner, type SelfEdit } from './partner-edits.js';
+import { locationsOf, locationsSchema, logoUrl, P_COLS } from './locations.js';
 
 export interface PartnerRow {
   id: string;
@@ -33,6 +34,10 @@ export interface PartnerRow {
   message: string | null;
   is_demo: boolean;
   pending_discounts: Partial<Record<Plan, number>> | null;
+  location_label: string | null;
+  logo_at: string | null;
+  /** extra addresses, when the query asked for them (P_COLS) */
+  extra_locations?: import('./locations.js').Location[] | null;
   created_at: string;
   approved_at: string | null;
 }
@@ -47,6 +52,8 @@ export function publicPartner(p: PartnerRow) {
     category: p.category,
     city: p.city,
     address: p.address,
+    locations: locationsOf(p),
+    logo: logoUrl(p),
     phone: p.phone,
     website: p.website,
     description: p.description,
@@ -61,16 +68,17 @@ const adminPartner = (p: PartnerRow) => ({ ...publicPartner(p), email: p.email, 
 
 export async function listPartners(ctx: Ctx, f: { city?: string | null; category?: string | null }) {
   const rows = await ctx.db.query<PartnerRow>(
-    `SELECT * FROM partners WHERE status = 'active'
-       AND ($1::text IS NULL OR lower(city) = lower($1)) AND ($2::text IS NULL OR category = $2)
-     ORDER BY is_demo, discount_premium DESC, name`,
+    `SELECT ${P_COLS} FROM partners p WHERE p.status = 'active'
+       AND ($1::text IS NULL OR lower(p.city) = lower($1) OR EXISTS (SELECT 1 FROM partner_locations l WHERE l.partner_id = p.id AND lower(l.city) = lower($1)))
+       AND ($2::text IS NULL OR p.category = $2)
+     ORDER BY p.is_demo, p.discount_premium DESC, p.name`,
     [f.city || null, f.category || null],
   );
   return rows.map(publicPartner);
 }
 
 export async function getPartner(ctx: Ctx, slug: string) {
-  const p = await maybeOne<PartnerRow>(ctx.db, `SELECT * FROM partners WHERE slug = $1 AND status = 'active'`, [slug]);
+  const p = await maybeOne<PartnerRow>(ctx.db, `SELECT ${P_COLS} FROM partners p WHERE p.slug = $1 AND p.status = 'active'`, [slug]);
   if (!p) throw notFound('No such partner');
   return publicPartner(p);
 }
@@ -79,7 +87,10 @@ export async function getPartner(ctx: Ctx, slug: string) {
 export async function catalogStats(ctx: Ctx) {
   const r = await one<{ partners: number; cities: number; top: number | null }>(
     ctx.db,
-    `SELECT count(*)::int AS partners, count(DISTINCT lower(city))::int AS cities, max(discount_premium) AS top FROM partners WHERE status = 'active' AND NOT is_demo`,
+    `SELECT count(*)::int AS partners, max(discount_premium) AS top,
+       (SELECT count(DISTINCT c)::int FROM (SELECT lower(city) AS c FROM partners WHERE status = 'active' AND NOT is_demo
+          UNION SELECT lower(l.city) FROM partner_locations l JOIN partners q ON q.id = l.partner_id WHERE q.status = 'active' AND NOT q.is_demo) x) AS cities
+     FROM partners WHERE status = 'active' AND NOT is_demo`,
   );
   return r;
 }
@@ -142,7 +153,7 @@ export async function applyAsPartner(ctx: Ctx, a: z.infer<typeof applySchema>) {
 // ---------------------------------------------------------------- the partner's own page
 
 async function staffPartner(ctx: Ctx, userId: string, partnerId: string) {
-  const p = await maybeOne<PartnerRow>(ctx.db, 'SELECT p.* FROM partners p JOIN partner_staff s ON s.partner_id = p.id WHERE s.user_id = $1 AND p.id = $2', [userId, partnerId]);
+  const p = await maybeOne<PartnerRow>(ctx.db, `SELECT ${P_COLS} FROM partners p JOIN partner_staff s ON s.partner_id = p.id WHERE s.user_id = $1 AND p.id = $2`, [userId, partnerId]);
   if (!p) throw forbidden('You are not on the staff of this partner');
   if (p.status !== 'active') throw new HttpError(409, 'partner_inactive', 'This partner is not active yet');
   return p;
@@ -249,7 +260,7 @@ export async function recordVisit(ctx: Ctx, userId: string, partnerId: string, a
 }
 
 export async function partnerOverview(ctx: Ctx, userId: string, partnerId: string) {
-  const p = await maybeOne<PartnerRow>(ctx.db, 'SELECT p.* FROM partners p JOIN partner_staff s ON s.partner_id = p.id WHERE s.user_id = $1 AND p.id = $2', [userId, partnerId]);
+  const p = await maybeOne<PartnerRow>(ctx.db, `SELECT ${P_COLS} FROM partners p JOIN partner_staff s ON s.partner_id = p.id WHERE s.user_id = $1 AND p.id = $2`, [userId, partnerId]);
   if (!p) throw forbidden('You are not on the staff of this partner');
   const visits = await ctx.db.query<{ id: string; created_at: string; plan: string; discount_pct: number; amount_cents: number | null; saved_cents: number | null; note: string | null; member_no: string; name: string | null; guest_name: string | null }>(
     `SELECT r.id, r.created_at, r.plan, r.discount_pct, r.amount_cents, r.saved_cents, r.note, u.member_no, u.name, r.guest_name
@@ -273,7 +284,7 @@ export async function partnerOverview(ctx: Ctx, userId: string, partnerId: strin
 
 export async function adminPartners(ctx: Ctx, status?: string | null) {
   const rows = await ctx.db.query<PartnerRow & { staff: string[] | null; visits: number }>(
-    `SELECT p.*, (SELECT array_agg(u.phone) FROM partner_staff s JOIN users u ON u.id = s.user_id WHERE s.partner_id = p.id) AS staff,
+    `SELECT ${P_COLS}, (SELECT array_agg(u.phone) FROM partner_staff s JOIN users u ON u.id = s.user_id WHERE s.partner_id = p.id) AS staff,
        (SELECT count(*)::int FROM redemptions r WHERE r.partner_id = p.id) AS visits
      FROM partners p WHERE ($1::text IS NULL OR p.status = $1)
      ORDER BY CASE p.status WHEN 'pending' THEN 0 WHEN 'active' THEN 1 ELSE 2 END, p.created_at DESC`,
@@ -296,6 +307,7 @@ export const partnerEditSchema = z.object({
   discountStandard: discount.optional(),
   discountPremium: discount.optional(),
   terms: z.string().trim().max(500).nullable().optional(),
+  locations: locationsSchema.optional(),
   status: z.enum(['pending', 'active', 'paused', 'rejected']).optional(),
 });
 
@@ -322,7 +334,7 @@ export async function adminCreatePartner(ctx: Ctx, adminId: string, a: z.infer<t
   await adminUpdatePartner(ctx, adminId, p.id, { ...card, discountPremium: card.discountPremium ?? card.discountStandard, status: publish ? 'active' : undefined }, { quiet: true });
   // without publishing, the owner gets access when the admin approves it later
   if (!publish && a.ownerPhone) await addStaff(ctx, p.id, a.ownerPhone, a.ownerName);
-  return adminPartner(await one<PartnerRow>(ctx.db, 'SELECT * FROM partners WHERE id = $1', [p.id]));
+  return adminPartner(await one<PartnerRow>(ctx.db, `SELECT ${P_COLS} FROM partners p WHERE p.id = $1`, [p.id]));
 }
 
 export async function adminUpdatePartner(ctx: Ctx, adminId: string, id: string, e: z.infer<typeof partnerEditSchema>, o: { quiet?: boolean } = {}) {
@@ -340,7 +352,7 @@ export async function adminUpdatePartner(ctx: Ctx, adminId: string, id: string, 
     const staff = await addStaff(ctx, id, before.contact_phone, before.contact_name);
     await mailOwner(ctx, staff, id);
   }
-  const p = await one<PartnerRow>(ctx.db, 'SELECT * FROM partners WHERE id = $1', [id]);
+  const p = await one<PartnerRow>(ctx.db, `SELECT ${P_COLS} FROM partners p WHERE p.id = $1`, [id]);
   return adminPartner(p);
 }
 
