@@ -8,14 +8,14 @@ export function Logo() {
   const { site } = useApp();
   return (
     <span className="logo">
-      <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true" className="logo-mark">
-        <rect x="1" y="1" width="30" height="30" rx="8" fill="var(--ink)" />
+      <svg viewBox="0 0 192 192" width="30" height="30" aria-hidden="true" className="logo-mark">
+        <rect x="0" y="0" width="192" height="192" rx="44" fill="var(--ink)" />
         <g fill="var(--accent)">
-          <rect x="7" y="7" width="6" height="6" />
-          <rect x="19" y="7" width="6" height="6" />
-          <rect x="13" y="13" width="6" height="6" />
-          <rect x="7" y="19" width="6" height="6" />
-          <rect x="19" y="19" width="6" height="6" />
+          <rect x="30" y="30" width="44" height="44" />
+          <rect x="118" y="30" width="44" height="44" />
+          <rect x="74" y="74" width="44" height="44" />
+          <rect x="30" y="118" width="44" height="44" />
+          <rect x="118" y="118" width="44" height="44" />
         </g>
       </svg>
       <span className="logo-word">{site.brand}</span>

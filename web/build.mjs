@@ -113,7 +113,7 @@ function headFor(m) {
     `<meta property="og:title" content="${esc(m.title)}">`,
     `<meta property="og:description" content="${esc(m.desc)}">`,
     `<meta property="og:url" content="${m.canonical}">`,
-    `<meta property="og:image" content="${SITE_URL}/icon-512.png">`,
+    `<meta property="og:image" content="${SITE_URL}/icon-512.png?v=2">`,
     `<meta name="twitter:card" content="summary">`,
   ].join('\n');
 }
