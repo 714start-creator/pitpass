@@ -69,7 +69,7 @@ export function PlanCards({ compact }: { compact?: boolean }) {
           const total = site.termPrices[p]?.[months] ?? site.prices[p] * months;
           return (
             <article key={p} className={`plan-card ${p} ${p === 'standard' ? 'featured' : ''}`}>
-              {p === 'standard' ? <div className="plan-flag">{t('plansPopular')}</div> : null}
+              {p === 'standard' ? <div className="plan-flag">{t('plansBigger')}</div> : null}
               <h3>{t(PLAN_KEY[p])}</h3>
               {months === 1 ? (
                 <div className="plan-price"><span className="amount">{dollars(site.prices[p], lang)}</span><span className="per">{t('perMonth')}</span></div>

@@ -90,7 +90,7 @@ export const en = {
   plansTitle: 'Plans',
   plansLead: 'Monthly, or paid ahead for 3, 6 or 12 months at a discount. In Canadian dollars. Change or cancel any time from your account.',
   plansDiscounts: 'Partner discounts up to {max}%',
-  plansPopular: 'Most popular',
+  plansBigger: 'Bigger discounts',
   plansChoose: 'Choose {plan}',
   plansCurrent: 'Your plan',
   plansSwitch: 'Switch to {plan}',
@@ -101,7 +101,7 @@ export const en = {
   perksStandard: ['Everything in Basic', 'Bigger discounts at every partner', 'One guest visit a month: a friend or relative gets your discount', 'Priority booking at partner shops', 'Advice before you buy a used car: we look at the listing and history with you'],
   perksPremium: ['Everything in Standard', 'The biggest discounts', 'Personal manager: insurance quotes, repair estimates compared, registry questions', 'Your help requests go first in line'],
   plansNotTitle: 'What a membership is not',
-  plansNotText: 'It is not insurance and not a roadside assistance plan: a tow or a boost is paid to the partner, at the member discount. If you need towing included in the price, look at a motor club plan; many members keep both.',
+  plansNotText: 'It is not insurance and not a roadside assistance plan: a tow or a boost is paid to the partner, at the member discount. If you need towing included in the price, look at a motor club plan.',
 
   // ---------------------------------------------------------------- partners catalog
   partnersTitle: 'Partners',
@@ -132,7 +132,7 @@ export const en = {
   fpB4d: 'We bring you Ukrainian, Russian and French-speaking newcomers, and everyone else in your city.',
   fpHowTitle: 'How we start',
   fpStep1: 'Send the form: two minutes.',
-  fpStep2: 'We call you and agree on your discounts for each plan (typically 10% to 40%) and their conditions.',
+  fpStep2: 'We call you and agree on your discounts for each plan (up to 10% for Basic, up to 20% for Standard) and their conditions.',
   fpStep3: 'Your business appears in the catalog, and you get a partner page to check cards.',
   fpFormTitle: 'Partner application',
   fpBusiness: 'Business name',

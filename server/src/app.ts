@@ -55,7 +55,8 @@ export function createApp(ctx: Ctx): Server {
   });
 }
 
-const APP_DISALLOW = ['/account', '/card', '/partner', '/admin', '/sign-in', '/checkout', '/v/'];
+// Rules match by prefix: '/partner' alone would also hide the public /partners catalog, so it ends with $.
+const APP_DISALLOW = ['/account', '/card', '/partner$', '/admin', '/sign-in', '/checkout', '/v/'];
 const API_PREFIXES = ['/v1/', '/webhooks/', '/health'];
 const isSitePath = (url: string) => !API_PREFIXES.some((p) => url === p.replace(/\/$/, '') || url.startsWith(p));
 

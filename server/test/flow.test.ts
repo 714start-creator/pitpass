@@ -236,4 +236,6 @@ test('site config and robots', async () => {
   assert.equal(s.testMode, true);
   const robots = await fetch(app.url + '/robots.txt').then((r) => r.text());
   assert.match(robots, /Disallow: \/account/);
+  assert.match(robots, /^Disallow: \/partner\$$/m);
+  assert.doesNotMatch(robots, /^Disallow: \/partners?$/m, 'the public catalog stays open to search engines');
 });
